@@ -28,7 +28,7 @@ SECONDS = 5  # of each recording, its loudest
 def main():
     src, d = run.of("s_generate", sys.argv[1]), run.out()
     clips = pd.read_parquet(f"{src}/clips.parquet")
-    music = [soundfile.read(f"{src}/audio/{c:05d}.ogg", dtype="float32")[0] for c in clips.clip[clips.group == "caption"]]
+    music = [soundfile.read(f"{src}/audio/{c:05d}.ogg", dtype="float32")[0] for c in clips["clip"][clips.group == "caption"]]
     found = recordings.esc50(("hen", "rooster", "crow", "cow", "dog", "pig", "sheep")) + recordings.fsd50k("Chicken_and_rooster")
     print(pd.Series([(r.source, r.label) for r in found]).value_counts().to_string(), flush=True)
     model, listener = MusicGen(), Listener()

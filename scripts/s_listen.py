@@ -25,7 +25,7 @@ WORDS = ("a chicken clucking", "a rooster crowing", "a duck quacking", "a cow mo
 def main():
     src, d = run.of("s_generate", sys.argv[1]), run.out()
     clips = pd.read_parquet(f"{src}/clips.parquet")
-    audio = np.stack([soundfile.read(f"{src}/audio/{c:05d}.ogg", dtype="float32")[0] for c in clips.clip])
+    audio = np.stack([soundfile.read(f"{src}/audio/{c:05d}.ogg", dtype="float32")[0] for c in clips["clip"]])
     print(f"{audio.shape} read", flush=True)
     listener = Listener()
     ast, panns = listener.tag(audio)
@@ -36,7 +36,7 @@ def main():
         np.save(f"{d}/{name}.npy", x.astype(np.float32))
     json.dump(listener.labels, open(f"{d}/labels.json", "w"))
     json.dump(words, open(f"{d}/words.json", "w"))
-    pd.DataFrame(signal(audio)).assign(clip=clips.clip).to_parquet(f"{d}/signal.parquet")
+    pd.DataFrame(signal(audio)).assign(clip=clips["clip"]).to_parquet(f"{d}/signal.parquet")
 
 
 if __name__ == "__main__":

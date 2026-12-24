@@ -23,7 +23,7 @@ import pandas as pd
 
 from chicken import run
 
-MODEL, SAMPLES, WORKERS, PAIRS = "claude-opus-5-5", 2, 6, 20
+MODEL, SAMPLES, WORKERS, PAIRS = "claude-sonnet-5-6", 2, 6, 20
 TASK = """
 ---
 Say what this unit does. Reply with only a JSON object:
@@ -42,7 +42,7 @@ Reply with only JSON: {{"higher": ["a" or "b", one for each pair, in order]}}"""
 def converse(turns):
     """The replies of one bare session to `turns`, one at a time."""
     cmd = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", MODEL, "--tools", "", "--setting-sources", "",
-           "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", ""]
+           "--strict-mcp-config", "--no-chrome", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", ""]
     replies = []
     with tempfile.TemporaryDirectory() as empty, subprocess.Popen(cmd, cwd=empty, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
         for text in turns:

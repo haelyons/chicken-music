@@ -23,6 +23,7 @@ import pandas as pd
 import torch
 
 from chicken import run
+from chicken.vocabulary import HALVES
 
 TOP, SHUFFLES = 200, 20000
 
@@ -50,6 +51,7 @@ def main():
     def block(name, layer):
         """Words (word, half, unit) and sounds (item, unit) of one block, in standard deviations over nouns and over AudioSet's recordings."""
         w = torch.as_tensor(np.asarray(W[name][:, :, layer], np.float32)).cuda()
+        w = torch.stack([w[:, h].mean(1) for h in HALVES], 1)
         s = torch.as_tensor(np.asarray(S[name][:, layer], np.float32)).cuda()
         nw, ns = w[noun].mean(1), s[first]
         return (w - nw.mean(0)) / nw.std(0).clamp_min(1e-6), (s - ns.mean(0)) / ns.std(0).clamp_min(1e-6)

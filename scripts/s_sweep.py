@@ -5,7 +5,7 @@ template. The decoder reads each prompt twice: at the start token, before there 
 of s_generate made from captions, FRAMES frames of each, given as audio tokens. The audio is the same for every word, so what differs is
 the word's.
 
-Kept in ~/out/s_sweep/<run>/: words.parquet, a row per word; and, by word and half of the templates (finding, confirming), start.npy and
+Kept in ~/out/s_sweep/<run>/: words.parquet, a row per word; and, by word and template, start.npy and
 stream.npy, the residual stream at the start token and over the audio; cross.npy; mlp.npy; t5.npy, the mean of T5's states over the
 word's own tokens in the first template; none_*.npy, the same audio with no text.
 
@@ -25,7 +25,7 @@ from chicken.model import MusicGen
 from chicken.vocabulary import TEMPLATES, nouns, pseudowords
 from chicken.words import GROUPS
 
-CLIPS, FRAMES, BATCH = 4, 150, 16
+CLIPS, FRAMES, BATCH = 4, 150, 48
 
 
 def words():
@@ -47,25 +47,21 @@ def main():
     table["tokens"] = [len(model.tokenizer(w).input_ids) - 1 for w in table.word]
     table.to_parquet(f"{d}/words.parquet")
     print(table.stratum.value_counts().to_string(), flush=True)
-    half = len(TEMPLATES) // 2
     blank = audio[:1, :, :0]
     none = model.text([""]).none()
     for name, x in dict(start=model.read(blank, none, 0, 1).stream, **vars(model.read(audio, none.repeat(CLIPS)))).items():
         np.save(f"{d}/none_{name}.npy", x.numpy())
     L, W, N = len(model.layers), none.states.shape[-1], model.layers[0].fc1.out_features
-    save = {k: np.lib.format.open_memmap(f"{d}/{k}.npy", "w+", np.float16, (len(table), 2, L, w))
+    save = {k: np.lib.format.open_memmap(f"{d}/{k}.npy", "w+", np.float16, (len(table), len(TEMPLATES), L, w))
             for k, w in dict(start=W, stream=W, cross=W, mlp=N).items()}
     t5, began = [], time.time()
     for i in range(0, len(table), BATCH):
         batch = list(table.word[i : i + BATCH])
-        for h in range(2):
-            some = TEMPLATES[h * half : (h + 1) * half]
-            text = model.text([t.format(w) for w in batch for t in some])
-            over = lambda x, n: x.float().unflatten(0, (len(batch), n)).mean(1).half().numpy()
-            save["start"][i : i + BATCH, h] = over(model.read(blank.expand(len(text.states), -1, -1), text, 0, 1).stream, half)
-            r = model.read(audio.repeat(len(text.states), 1, 1), text.repeat(CLIPS))
-            for k, x in vars(r).items():
-                save[k][i : i + BATCH, h] = over(x, half * CLIPS)
+        for h, template in enumerate(TEMPLATES):
+            text = model.text([template.format(w) for w in batch])
+            save["start"][i : i + BATCH, h] = model.read(blank.expand(len(batch), -1, -1), text, 0, 1).stream.numpy()
+            for k, x in vars(model.read(audio.repeat(len(batch), 1, 1), text.repeat(CLIPS))).items():
+                save[k][i : i + BATCH, h] = x.float().unflatten(0, (len(batch), CLIPS)).mean(1).half().numpy()
         for w in batch:
             ids = model.tokenizer(TEMPLATES[0].format(w), return_tensors="pt").input_ids.cuda()
             n = len(model.tokenizer(w).input_ids) - 1

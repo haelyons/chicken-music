@@ -3,6 +3,7 @@
 transformers' own forward pass applies neither the start token nor the delay, and its generate() returns audio
 without the tokens, so both are done here."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import torch
@@ -84,9 +85,11 @@ class MusicGen:
         return Reading(**{k: torch.stack(v, 1).cpu() for k, v in got.items()})
 
     @torch.inference_mode()
-    def generate(self, text, seed, frames):
-        """Codes (clip, codebook, frame), a clip to a row of `text`. The noise depends on the seed and the number of rows alone,
-        and is added to the logits (Gumbel's), so that two prompts part only where their predictions do."""
+    def generate(self, text, seed, frames, given=None, draws=None):
+        """Codes (clip, codebook, frame), a clip to a row of `text`, going on from the codes `given` if there are any. The noise
+        depends on the seed and the number of rows alone, or of `draws`, which the rows then take in turn, and is added to the logits
+        (Gumbel's), so that two prompts part only where their predictions do."""
+        heard = 0 if given is None else given.shape[-1]
         n = len(text.states)
         both = text + text.none()
         cache = EncoderDecoderCache(DynamicCache(config=self.decoder.config), DynamicCache(config=self.decoder.config))
@@ -98,13 +101,24 @@ class MusicGen:
             with_text, without = out.logits[:, -1].float().view(2, n, BOOKS, -1)
             logits = without + GUIDANCE * (with_text - without)
             logits = logits.masked_fill(logits < logits.topk(TOP_K).values[..., -1:], -torch.inf)
-            noise = -torch.log(-torch.log(torch.rand(logits.shape, generator=gen, device="cuda")))
-            new = (logits + noise).argmax(-1)
+            noise = -torch.log(-torch.log(torch.rand((draws or n, *logits.shape[1:]), generator=gen, device="cuda")))
+            new = (logits + noise.repeat(n // (draws or n), 1, 1)).argmax(-1)
             for k in range(BOOKS):
                 if not 0 <= p - k < frames:
                     new[:, k] = START
+                elif p - k < heard:
+                    new[:, k] = given[:, k, p - k]
             x = torch.cat([x, new[..., None]], -1)
         return torch.stack([x[:, k, 1 + k : 1 + k + frames] for k in range(BOOKS)], 1)
+
+    @contextmanager
+    def pushed(self, layer, vector):
+        """While it lasts, `vector` is added to the residual stream after block `layer`, at every position and in both of guidance's rows."""
+        hook = self.layers[layer].register_forward_hook(lambda m, i, o: o + vector.to(o))
+        try:
+            yield
+        finally:
+            hook.remove()
 
     @torch.inference_mode()
     def decode(self, codes):

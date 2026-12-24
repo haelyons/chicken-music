@@ -7,13 +7,14 @@ from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 from wordfreq import top_n_list
 
 NOUNS, PSEUDO = 5000, 500
-# Asked for as tags, titles and descriptions, since the model's own captions were mixed from these. The first half finds, the second confirms.
+# Asked for as tags, titles and descriptions, since the model's own captions were mixed from these. The first is the question's own.
 TEMPLATES = ("{} music", "music for {}", "genre: {}", "a {} song", "{} theme", "{}")
+HALVES = ([0, 1, 2], [3, 4, 5])  # found on the first, looked for again on the second
 
 
 def nouns():
     """The NOUNS most frequent English words that are nouns first: in WordNet, in their base form, and used as a noun in its
-    tagged texts at least as often as as anything else."""
+    tagged texts at least as often as any other part of speech."""
     nltk.download("wordnet", quiet=True)
     from nltk.corpus import wordnet
     count = lambda w, pos: sum(x.count() for x in wordnet.lemmas(w, pos))

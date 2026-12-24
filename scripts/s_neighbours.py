@@ -2,8 +2,8 @@
 
 From a run of s_sweep. At each block, a word is its residual stream (or what cross-attention adds) less that of the average noun, each
 dimension in standard deviations over the nouns. Likeness is the cosine, less how alike each word is to its own K nearest, so that
-words near everything are not near chicken for that. T5 is measured alike. Neighbours are found on half the templates and
-looked for again on the other.
+words near everything are not near chicken for that. T5 is measured alike. Neighbours are found on half the templates (HALVES)
+and looked for again on the other.
 
 A word is grounded if it moves the decoder the same way in both halves of the templates: the cosine between its two halves, beside
 that of made-up words of as many tokens. The tree joins nouns by average linkage; chicken's path up it is the clusters that hold it.
@@ -23,6 +23,7 @@ import torch
 from scipy.cluster.hierarchy import linkage
 
 from chicken import run
+from chicken.vocabulary import HALVES
 from chicken.words import GROUPS
 
 K, TOP, LARGEST = 10, 40, 400
@@ -88,7 +89,7 @@ def main():
         x = np.load(f"{src}/{site}.npy", mmap_mode="r")
         for layer in range(x.shape[2]):
             h = np.asarray(x[:, :, layer], np.float32)[rows]
-            study(site, layer, h.mean(1), (h[:, 0], h[:, 1]))
+            study(site, layer, h.mean(1), tuple(h[:, i].mean(1) for i in HALVES))
         print(site, flush=True)
     pd.DataFrame(near).to_parquet(f"{d}/near.parquet")
     pd.concat(grounded).to_parquet(f"{d}/grounded.parquet")

@@ -1,0 +1,93 @@
+"""MusicGen-large from its parts: text in, audio tokens in and out, and the delay between its codebooks.
+
+transformers' own forward pass applies neither the start token nor the delay, and its generate() returns audio
+without the tokens, so both are done here."""
+
+from dataclasses import dataclass
+
+import torch
+from transformers import AutoTokenizer, DynamicCache, EncoderDecoderCache, MusicgenForConditionalGeneration
+
+NAME = "facebook/musicgen-large"
+RATE, FPS, BOOKS, START = 32000, 50, 4, 2048
+GUIDANCE, TOP_K = 3.0, 250  # Meta's; transformers would take the top 50
+
+
+@dataclass
+class Text:
+    states: torch.Tensor  # prompt, token, width
+    mask: torch.Tensor
+
+    def none(self):
+        """The row guidance runs without the text: the model was trained on it, and its cross-attention adds nothing."""
+        return Text(torch.zeros_like(self.states), torch.zeros_like(self.mask))
+
+    def __add__(self, other):
+        return Text(torch.cat([self.states, other.states]), torch.cat([self.mask, other.mask]))
+
+    def repeat(self, n):
+        return Text(self.states.repeat_interleave(n, 0), self.mask.repeat_interleave(n, 0))
+
+
+def delay(codes):
+    """Codes (clip, codebook, frame) as the decoder is fed them: a start, then codebook k behind by k."""
+    b, k, t = codes.shape
+    x = codes.new_full((b, k, t + k), START)
+    for i in range(k):
+        x[:, i, 1 + i : 1 + i + t] = codes[:, i]
+    return x
+
+
+class MusicGen:
+    def __init__(self, name=NAME):
+        # T5 and the codec stay in 32 bits; T5 overflows in 16, the decoder was trained in it.
+        m = MusicgenForConditionalGeneration.from_pretrained(name, dtype=torch.float32).eval().cuda()
+        self.tokenizer = AutoTokenizer.from_pretrained(name)
+        self.t5, self.project, self.codec, self.decoder = m.text_encoder, m.enc_to_dec_proj, m.audio_encoder, m.decoder.half()
+        self.layers = self.decoder.model.decoder.layers
+
+    @torch.inference_mode()
+    def text(self, prompts):
+        t = self.tokenizer(list(prompts), padding=True, return_tensors="pt").to("cuda")
+        h = self.project(self.t5(**t).last_hidden_state) * t.attention_mask[..., None]
+        return Text(h.half(), t.attention_mask)
+
+    @torch.inference_mode()
+    def forward(self, codes, text):
+        """Logits (clip, codebook, position, code) with the codes given: codebook k of frame t is predicted at t+k."""
+        x = delay(codes)
+        out = self.decoder(x.flatten(0, 1), encoder_hidden_states=text.states, encoder_attention_mask=text.mask, use_cache=False)
+        return out.logits.view(*x.shape, -1)
+
+    @torch.inference_mode()
+    def generate(self, text, seed, frames):
+        """Codes (clip, codebook, frame), a clip to a row of `text`. The noise depends on the seed and the number of rows alone,
+        and is added to the logits (Gumbel's), so that two prompts part only where their predictions do."""
+        n = len(text.states)
+        both = text + text.none()
+        cache = EncoderDecoderCache(DynamicCache(config=self.decoder.config), DynamicCache(config=self.decoder.config))
+        gen = torch.Generator("cuda").manual_seed(seed)
+        x = torch.full((n, BOOKS, 1), START, device="cuda")
+        for p in range(frames + BOOKS - 1):
+            out = self.decoder(x[..., -1:].repeat(2, 1, 1).flatten(0, 1), encoder_hidden_states=both.states,
+                               encoder_attention_mask=both.mask, cache=cache, use_cache=True)
+            with_text, without = out.logits[:, -1].float().view(2, n, BOOKS, -1)
+            logits = without + GUIDANCE * (with_text - without)
+            logits = logits.masked_fill(logits < logits.topk(TOP_K).values[..., -1:], -torch.inf)
+            noise = -torch.log(-torch.log(torch.rand(logits.shape, generator=gen, device="cuda")))
+            new = (logits + noise).argmax(-1)
+            for k in range(BOOKS):
+                if not 0 <= p - k < frames:
+                    new[:, k] = START
+            x = torch.cat([x, new[..., None]], -1)
+        return torch.stack([x[:, k, 1 + k : 1 + k + frames] for k in range(BOOKS)], 1)
+
+    @torch.inference_mode()
+    def decode(self, codes):
+        """Audio (clip, sample) at RATE."""
+        return self.codec.decode(codes[None], [None]).audio_values[:, 0]
+
+    @torch.inference_mode()
+    def encode(self, audio):
+        """Codes of audio (clip, sample) at RATE."""
+        return self.codec.encode(audio[:, None].cuda()).audio_codes[0]

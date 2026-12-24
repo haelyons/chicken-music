@@ -1,0 +1,44 @@
+# chicken-music
+
+What does chicken music sound like to a music model? MusicGen-large (Meta, 2023) writes music from a prompt, one
+frame of audio tokens at a time. What "chicken" is inside it is read twice, from the word in a prompt and from
+recordings of chickens played to it, and the two are compared, then made audible.
+
+Two analyses are kept apart. The targeted one compares the groups of words of `chicken/words.py`, chosen by us and frozen
+before the other was read. In the other the model shows what it puts near chicken, over a vocabulary no one chose for it.
+
+## Output
+- Code and data only. No specs, plans, reports, figures or tables in the repo.
+- The repo describes only what exists. No TODOs or planned work.
+- No smoke tests or test suites. Run the real thing and fix what breaks.
+
+## Code
+- `chicken/` is the core. `scripts/` holds what we run, each named `s_<what>.py`.
+- A script's docstring is its question, then how to run it. Its constants stay in it.
+- Used twice, it moves to the core. Anything two scripts compare on has one implementation, in the core.
+- Use libraries over custom code. Delete over adding.
+- Errors raise, saying what failed. Nothing is caught to carry on, and nothing falls back to a default.
+- Structured data are dataclasses, not dicts handed between functions.
+- Comments say why, not what.
+- Follow /andrej-karpathy-skills:karpathy-guidelines.
+
+## Model
+- Layers are blocks counted from 0. Papers that count from 1 call block 23 layer 24.
+- With the start token at position 0, the code of codebook k and frame t is input at position t+1+k and predicted at t+k.
+- Guidance runs two rows on the same audio tokens, one with the text and one without. Say which row was read or edited.
+- Compare prompts at the same seed: a row draws the same noise whatever the prompt.
+
+## Runs
+- Launch only from a clean committed tree, through `node.yaml`, whose head says how. Machines go down when idle.
+- A run writes to `~/out/<script>/<run>/`, the run named `<date>-<commit>`.
+- The next commit message carries the run's evidence and names the commit that ran.
+
+## Data
+- Runs go to the private HF dataset `hal2k/chicken-music-data` as `<script>/<run>/`, through `chicken/data.py` only.
+- Recordings from ESC-50, FSD50K and AudioSet are read on the machine and never uploaded, but for CC0 clips of FSD50K.
+
+## Limits
+- Never print credentials. `.env` stays on this machine.
+- Spend limit: $500 without asking.
+- Chicken shops, grime and drill are in the word lists to see what the model took from its captions. Prompts never name
+  race, crime or gangs, the other shops and genres are always shown beside them, and a null is published.

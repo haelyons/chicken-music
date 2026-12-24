@@ -1,12 +1,12 @@
 """At which blocks does a word enter the music?
 
-One prompt is played with the blocks of a window reading another of as many tokens, and with every block but the window's reading it. The windows are <width>
+A word's music, "<word> music", is played with the blocks of a window reading another of as many tokens, and with every block but the window's reading it. The windows are <width>
 blocks each, from block <first> up to <last>. Every clip draws the same noise at the same seed, so the same clip can be followed from one prompt to the other.
 
 Kept in ~/out/s_enter/<run>/: clips.parquet, a row per clip (group: the pair; word: only or but; layer: the window's first block, -1 where no block or every
 block reads the second prompt); codes.npy in the same order.
 
-python -m scripts.s_enter <width> <first> <last> "<prompt>><the other>" ...
+python -m scripts.s_enter <width> <first> <last> <word>:<other word> ...
 """
 
 import sys
@@ -24,7 +24,7 @@ def main():
     d, model = run.out(), MusicGen()
     blocks, rows, codes = range(len(model.layers)), [], []
     width, first, last = map(int, sys.argv[1:4])
-    for a, b in (pair.split(">") for pair in sys.argv[4:]):
+    for a, b in ((f"{w} music" for w in pair.split(":")) for pair in sys.argv[4:]):
         base, other = (model.text([p]).repeat(SEEDS) for p in (a, b))
         if base.states.shape != other.states.shape:
             raise ValueError(f"{a} and {b} differ in tokens")

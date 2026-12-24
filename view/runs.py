@@ -9,7 +9,7 @@ from chicken import data
 
 RUNS = dict(
     s_generate="20261224-d613c9e", s_calibrate="20261224-7180402", s_listen="20261224-24225ed", s_continue="20261224-bd721df", s_nouns="20261224-bd721df", s_listen_nouns="20261224-0067e5c",
-    s_sweep="20261224-bd721df", s_neighbours="20261224-43f6d52", s_meet="20261224-f388c0b", s_probe="20261224-0067e5c", s_neurons="20261224-f388c0b",
+    s_sweep="20261224-bd721df", s_neighbours="20261224-43f6d52", s_meet="20261224-f388c0b", s_probe="20261224-0067e5c", s_neurons="20261224-f388c0b", s_read="20261224-a562842",
 )
 
 

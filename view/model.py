@@ -47,4 +47,10 @@ def model_page(path):
     p.fig("Making a direction and adding it back", "steer")
     p.diagram(D["steer"])
     p.note("Drawn for a chat model, whose directions come from pairs of answers. Here they come from words and from recordings, and are added at every step.")
+    p.h2("Stable Audio 3, the second model", "second")
+    p.para("Stable Audio 3 Medium (Stability AI, 2026) doesn't write music from left to right. It starts from a whole clip of noise and cleans it up over many steps, with the prompt read by cross-attention at each of its 24 blocks. It works on a compressed form of the sound, which a "
+           "decoder then turns into audio. Its text encoder is T5Gemma.")
+    p.fig("Making audio from noise", "diffusion")
+    p.diagram(D["diffusion"])
+    p.note("Stable Audio 3 is of the lower kind, and was read at the step where the clip is half noise.")
     p.write(path)

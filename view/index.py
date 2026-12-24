@@ -4,7 +4,7 @@ from chicken.words import ANIMALS
 from view import figures as f
 from view.neurons import scores
 from view.page import Page, nth, player
-from view.runs import table
+from view.runs import RUNS, table
 from view.sources import DIAGRAMS as D
 
 SONGS = ("jamendo_623307_zacapeya", "saint_saens_hens_roosters", "mussorgsky_unhatched_chicks", "hen_cackle_1924", "chicken_reel_1914", "fsd_232495", "fsd_233160")  # those whose licence lets them be played here
@@ -77,6 +77,17 @@ def index(path, recordings):
     p.note("Mean over the animals or the instruments. 0.5 is chance, and the shaded bands hold 95% of what shuffled names give.")
     p.para("For instruments the two meet, from about the twelfth block on. For animals they never do. The word chicken and the sound of a chicken are both in there, and nothing joins them.")
 
+    p.h2("Blocks at which chicken enters the music", "enter")
+    p.para("The prompt reaches the music through cross-attention, which every one of the 48 blocks has. To see which of them matter, I played “duck music” but let a few blocks read “chicken music” instead, and measured how far that took the clip from duck's "
+           "music to chicken's. I did the same from “piano music” to “guitar music”.")
+    six = f.entered(RUNS["s_enter"], RUNS["s_enter"])
+    p.fig("Six blocks reading the second prompt while the rest read the first", "six")
+    p.chart(**f.entering(six, 6, {"chicken music": "Duck to chicken", "guitar music": "Piano to guitar"}))
+    p.note("100% is where every block reads the second prompt. Lines are 95% intervals.")
+    left = six[(six.pair == "chicken music") & (six.kind == "but") & (six.layer == 18)].share.iloc[0]
+    p.para(f"Blocks 18 to 23 are enough to turn duck's music into chicken's. Guitar isn't like that, and no six blocks get far with it. The other blocks can partly cover for those six, though: with everything but them reading chicken, the music still goes {left:.0%} of the way.")
+    p.add("\x05")
+
     p.h2("Chicken's nearest nouns inside the model", "near")
     p.para("Here nobody chose the words. I took the 5,000 most common English nouns, put each through six wordings over the same music, and looked at which ones move the model the way chicken does.")
     chart, large = f.kinds()
@@ -111,6 +122,19 @@ def index(path, recordings):
     p.para("Adding a recorded crow gives something crow-like. Adding a recorded chicken gives an alarm clock. I think that's fair: played to this model, a cluck is a short, close, pitched blip, and the nearest thing it knows how to "
            "make is a beep. The word on its own does very little.")
 
+    p.h2("Chickencore", "core")
+    p.para("Genres get named by putting -core on the end of something, from hardcore and metalcore to digicore and [Farmcore](https://www.shazam.com/en-gb/song/1864928449/farmcore/music-video). I couldn't find a chickencore, so I asked for one. I put -core on 36 words, some of "
+           "them real genres, and also -wave, as in chillwave, to see if the ending matters.")
+    p.fig("Music with a suffix", "core")
+    say = {"": "", "core": "core", "-core": "-core", "wave": "wave"}
+    p.table(["Word", "Plain", "-core", "Hyphen and core", "-wave"], [[w, *(f.clip("core", word=w, suffix=x, seed=0) for x in say)] for w in ("chicken", "clown", "farm", "duck", "digi", "metal", "night", "hard")])
+    p.note("The first clip of each, all from the same random numbers.")
+    p.fig("Sounds that a suffix adds to chicken's music or takes away", "cored")
+    p.chart(**f.cored())
+    p.note("The music classes that chickencore moves most, with techno and heavy metal.")
+    p.para("Chickencore is disco. It gets drums, funk and a dance beat, loses the organ, and keeps little of what made it chicken. Heavy metal hardly moves. Chickenwave comes out much the same, so I think the model mostly hears that this is meant to be a modern genre. It does know "
+           "metalcore and nightcore when it sees them.")
+
     p.h2("Neurons for chicken", "neurons")
     reads, score = scores()
     owned = table("s_neurons", "owned")
@@ -139,11 +163,30 @@ def index(path, recordings):
            + ", ".join(f"[{about[n]['title']}]({about[n]['source_page']}) at {played.place[n]:.0%}" for n in others) + ".")
     p.para("Real chickens come out near the top. Mussorgsky's chicks and Saint-Saëns' hens are close behind. Rameau's hen is less so, and Haydn's, which is only called that for one theme, is no more chicken-like than any other music.")
 
+    p.h2("Stable Audio 3, which has heard chickens", "second")
+    p.para("MusicGen-large learnt from music with the vocals taken out, so it may hardly have heard a chicken. Stable Audio 3 Medium came out in May 2026 and works differently: it starts from noise and cleans it up. It was also trained on Freesound, whose "
+           "[list of recordings](https://info.stability.ai/attributions) has several hundred with a chicken word in the title or the name of whoever made them.")
+    p.fig("Clips with a chicken in them, by model", "models")
+    chart, rows = f.both_models()
+    p.chart(**chart)
+    p.note("Lines are 95% intervals.")
+    p.para("It clucks and crows when asked to. It also puts chickens into music, as long as the prompt says more than “chicken music”, which on its own gets none here either.")
+    p.fig("Clips from Stable Audio 3", "models_clips")
+    p.table(["Prompt", "First three", "First three with a chicken"], [[f"“{q}”", f.clip("second", prompt=q), f.clip("heard", prompt=q) if ((clips.part == "heard") & (clips.prompt == q)).any() else ""]
+            for q in ("chicken music", "chicken music, UK drill beat", "banjo chicken chase music", "funky chicken music", "rooster music", "chickens clucking")])
+    p.para("Then I ran the same test as before, of whether a word points at recordings of its own thing.")
+    chart, lines, bands = f.met(RUNS["s_second"], 23, 0.82)
+    p.fig("Recordings picked out by the direction of their own word, in Stable Audio 3", "met_second")
+    p.chart(**chart)
+    p.note("As in the figure for MusicGen-large. This model has 24 blocks, and was read on clips that were half noise.")
+    p.para("Here the animals meet their sounds as well, in the first half of the model, though less strongly than the instruments do. The two models differ in more than what they heard, so I can't say for sure that's the reason. But it fits: a model that has heard chickens knows what the word is for.")
+
     at = p.parts.index("\x04")
-    rest, p.parts = p.parts[at + 1 :], p.parts[:at]
+    rest, p.parts = [x for x in p.parts[at + 1 :] if x != "\x05"], p.parts[:at]
     p.para("I wanted to know what “chicken” means inside a music model, and what it sounds like. The model is MusicGen-large, and all the clips here are its own unless they say otherwise.")
     p.para(f"Chicken music has no chicken in it ({{birds}}). It's a small acoustic band, plucky and old-fashioned ({{wordings}}), and out of {len(like):,} words the one whose music it's closest to is {like.index[0]} ({{alike}}).")
     p.para("The model does know what a chicken sounds like. Played a real one, it can carry on clucking ({going}). But it doesn't connect that sound to the word. It makes that connection for instruments, and for none of the "
            "fourteen animals I tried ({met}). Its own idea of the sound, turned up in plain music, comes out as an alarm clock ({pushed}).")
+    p.para("A newer model that was trained on recordings of chickens does make the connection ({met_second}), and can be asked for chicken drill ({models_clips}). Chickencore, meanwhile, is disco ({cored}).")
     p.parts += rest
     p.write(path)

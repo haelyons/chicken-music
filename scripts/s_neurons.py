@@ -3,7 +3,8 @@
 From a run of s_sweep. In each template a neuron ranks the nouns by its mean over the same audio, from the highest and from the lowest. A neuron is
 a noun's if the noun is among its first WITHIN in every template, at the same end; were the templates unrelated, that would happen once in
 (5000 / WITHIN) ** 6. Then, for the neurons that hold chicken highest in every template (the least worst rank), and for as many that tell
-recordings of chickens best on AudioSet (s_meet) and still do on the second source, the whole range of what each does.
+recordings of chickens best on AudioSet (s_meet) and still do on the second source, and as many drawn at random from the same blocks, the whole
+range of what each does.
 
 Kept in ~/out/s_neurons/<run>/: owned.parquet, how many neurons each noun has, by end; neurons.parquet, the neurons studied and how they were found;
 words.parquet, every word's activation in each of them, by template, less its activation with no text; clips.parquet, every recording's and clip's
@@ -44,6 +45,9 @@ def main():
     found = pd.DataFrame(mine).sort_values("worst").head(STUDIED)
     top = pd.read_parquet(f"{meet}/neurons.parquet").query("animal == 'chicken' and by == 'sound'").sort_values("sound again", ascending=False)
     found = pd.concat([found, top.head(STUDIED)[["by", "layer", "neuron", "sound", "sound again"]].assign(end="high")], ignore_index=True)
+    rng = np.random.default_rng(0)
+    drawn = pd.DataFrame(dict(by="random", end="high", layer=rng.choice(found.layer, STUDIED, replace=False), neuron=rng.integers(W.shape[3], size=STUDIED)))
+    found = pd.concat([found, drawn], ignore_index=True)
     found.to_parquet(f"{d}/neurons.parquet")
     print(found.to_string(), flush=True)
     said, sounded = [], []

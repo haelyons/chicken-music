@@ -31,6 +31,11 @@ class Things:
     fsd50k: dict[str, str]
     without: tuple[str, ...]
 
+    def found(self):
+        """Its recordings, and a thing's word by every label they carry."""
+        out = recordings.audioset(self.audioset, self.without) + (recordings.esc50(list(self.esc50)) if self.esc50 else [])
+        return out + [r for label in self.fsd50k for r in recordings.fsd50k(label)], self.audioset | self.esc50 | self.fsd50k
+
 
 SETS = dict(
     animals=Things({"Chicken, rooster": "chicken", "Turkey": "turkey", "Duck": "duck", "Goose": "goose", "Crow": "crow", "Owl": "owl", "Pigeon, dove": "pigeon",
@@ -47,10 +52,7 @@ SECONDS, BATCH = 5, 32
 def main():
     d, src, model = f"{run.out()}/{sys.argv[2]}", run.of("s_generate", sys.argv[1]), MusicGen()
     os.makedirs(d, exist_ok=True)
-    things = SETS[sys.argv[2]]
-    found = recordings.audioset(things.audioset, things.without) + (recordings.esc50(list(things.esc50)) if things.esc50 else [])
-    found += [r for label in things.fsd50k for r in recordings.fsd50k(label)]
-    names = things.audioset | things.esc50 | things.fsd50k
+    found, names = SETS[sys.argv[2]].found()
     table = pd.DataFrame([dict(source=r.source, id=r.id, origin=r.origin, label=r.label, thing=names[r.label]) for r in found])
     print(table.groupby(["source", "thing"]).size().to_string(), flush=True)
     clips = pd.read_parquet(f"{src}/clips.parquet")

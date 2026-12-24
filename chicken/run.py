@@ -13,8 +13,13 @@ def out():
     return d
 
 
-def of(script, run):
-    d = f"{OUT}/{script}/{run}"
+def at(path):
+    """The directory of <script>/<run>, or of a part of one."""
+    d = f"{OUT}/{path}"
     if not os.path.isdir(d):
-        raise FileNotFoundError(f"no run {run} of {script} at {d}")
+        raise FileNotFoundError(f"no run at {d}")
     return d
+
+
+def of(script, run):
+    return at(f"{script}/{run}")

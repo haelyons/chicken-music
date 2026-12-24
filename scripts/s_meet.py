@@ -1,19 +1,20 @@
-"""Does a thing's word push MusicGen-large where the thing's sound does, and do the two meet in the same neurons?
+"""Does a thing's word push the model where the thing's sound does, and do the two meet in the same neurons?
 
-From a run of s_sweep (words on the same audio) and one of s_hear (recordings with no text). For each of the things both have, things or
+From a run of s_sweep (words on the same audio) and one of s_hear (recordings with no text). For each of the things both have, animals or
 instruments, at each block: its word less the mean of the other things' words, in standard deviations over the nouns; its recordings less the mean of
 the others' recordings, each thing weighing the same, in standard deviations over the recordings.
 
 - words.parquet: how well the direction of thing i's word tells recordings of thing j from those of the rest (AUC), all i and j. If words and
   sounds meet thing by thing, i on i is higher than i on j; shuffled.parquet has how often a shuffle of the names does as well.
 - nouns.parquet: every noun's place along the direction of the recordings of <thing>, found on AudioSet; clips.parquet: the same for each clip of
-  s_generate, heard without its prompt; second.parquet: the AUC of that direction on the second source, where there is one.
+  the model's own, heard without its prompt; second.parquet: the AUC of that direction on the second source, where there is one.
 - neurons.parquet: for each thing, its TOP neurons by word and by sound, with what each does on the half or the source it was not
   found on; overlap.parquet, how many of the TOP of word i are among the TOP of sound j.
 
 Kept in ~/out/s_meet/<run>/<thing>/.
 
-python -m scripts.s_meet <run of s_sweep> <run of s_hear>/<set> <thing>
+python -m scripts.s_meet s_sweep/<run> s_hear/<run>/<set> <thing>
+python -m scripts.s_meet s_second/<run>/words s_second/<run>/<set> <thing>
 """
 
 import os
@@ -37,13 +38,13 @@ def auc(score, positive):
 
 
 def main():
-    d, sweep, hear = f"{run.out()}/{sys.argv[3]}", run.of("s_sweep", sys.argv[1]), run.of("s_hear", sys.argv[2])
+    d, sweep, hear = f"{run.out()}/{sys.argv[3]}", run.at(sys.argv[1]), run.at(sys.argv[2])
     os.makedirs(d, exist_ok=True)
     words, heard = pd.read_parquet(f"{sweep}/words.parquet"), pd.read_parquet(f"{hear}/heard.parquet")
     at = {w: i for i, w in reversed(list(enumerate(words.word)))}
     noun = np.flatnonzero(words.stratum == "noun")
-    both = heard.thing.isin(set(words.word)) | (heard.source == "s_generate")
-    first, second, clip = (np.flatnonzero(both & heard.source.isin(s)) for s in (["audioset"], ["esc50", "fsd50k"], ["s_generate"]))
+    both = heard.thing.isin(set(words.word)) | heard.source.str.startswith("s_")
+    first, second, clip = (np.flatnonzero(both & heard.source.isin(s)) for s in (["audioset"], ["esc50", "fsd50k"], ["s_generate", "s_second"]))
     things = sorted(heard.thing.iloc[first].unique())
     A, kind = len(things), torch.as_tensor([things.index(a) for a in heard.thing.iloc[first]]).cuda()
     kind2 = torch.as_tensor([things.index(a) for a in heard.thing.iloc[second]]).cuda()

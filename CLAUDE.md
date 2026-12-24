@@ -22,6 +22,15 @@ before the other was read. In the other the model shows what it puts near chicke
 - Comments say why, not what.
 - Follow /andrej-karpathy-skills:karpathy-guidelines.
 
+## Pages
+- `view/` builds the pages from the dataset: `runs.py` names the runs, `figures.py` draws each chart from them, `index.py` holds the results, `model.py`
+  how MusicGen works, `neurons.py` the neurons, `page.py` what every page is made of. `python -m view.build`, then serve `view/dist/`, which is never
+  committed; `python -m view.build space` sends it to the HF Space `hal2k/chicken-music`, private until its author opens it.
+- Diagrams are other people's, never ours: `view/sources.py` downloads each from its publisher, checks its hash and credits it. So are the
+  recordings: `recordings.json` in the dataset has each one's source and licence, and only what its licence allows is played.
+- A clip is chosen by a rule (`scripts/s_clips.py`), never by ear.
+- Words are written as the `styx-prose` skill says (haelyons/styx, `.claude/skills/styx-prose`). A number or an extreme in them is computed.
+
 ## Model
 - Layers are blocks counted from 0. Papers that count from 1 call block 23 layer 24.
 - With the start token at position 0, the code of codebook k and frame t is input at position t+1+k and predicted at t+k.

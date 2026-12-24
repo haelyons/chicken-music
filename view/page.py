@@ -116,5 +116,10 @@ class Page:
             f.write(HEAD.replace("{title}", html.escape(self.title)) + body + "<script>draw();</script></body></html>")
 
 
+def nth(n):
+    """1st, 22nd, 113th."""
+    return f"{n:,}" + ("th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+
+
 def player(file):
     return f'<audio controls preload="none" src="{file}"></audio>'

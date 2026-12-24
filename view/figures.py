@@ -7,7 +7,7 @@ import pandas as pd
 
 from chicken.alike import alike, logit
 from chicken.words import GROUPS
-from view.page import COLOUR, GREY
+from view.page import COLOUR, GREY, player
 from view.runs import RUNS, array, listing, table
 
 TAGGERS = {"ast": "AST", "panns": "PANNs CNN14"}
@@ -162,3 +162,54 @@ def shops():
     return dict(data={"values": rows}, facet={"field": "part", "type": "nominal", "sort": list(parts), "title": None}, columns=2, spec={"width": 230, "height": 110, "layer": [
         {"mark": "rect", "encoding": {**base, "color": {"field": "share", "type": "quantitative", "title": "Nouns further off", "scale": {"scheme": "oranges", "domain": [0, 1]}, "legend": {"format": "%"}}}},
         {"mark": {"type": "text", "fontSize": 11, "color": "#1d1d1f"}, "encoding": {**base, "text": {"field": "share", "type": "quantitative", "format": ".0%"}}}]}), pd.DataFrame(rows)
+
+
+def heard_by_block():
+    """How well the residual stream tells recorded chickens from other animals, by block, and what the signal alone and the taggers do."""
+    q = table("s_probe", "probe")
+    q = q[q.thing == "chicken"].sort_values("layer")
+    real = table("s_hear", "animals/heard")
+    real = real[real.source.isin(["esc50", "fsd50k"])]
+    from sklearn.metrics import roc_auc_score
+    marks = {"Signal alone": float(q.auc[q.layer == -1].iloc[0]), **{name: float(roc_auc_score(real.thing == "chicken", real[t])) for t, name in TAGGERS.items()}}
+    x, y = {"field": "layer", "type": "quantitative", "title": "Block", "scale": {"domain": [0, 47]}}, {"field": "auc", "type": "quantitative", "title": "AUC, chickens against other animals", "scale": {"domain": [0.65, 1]}}
+    return dict(width=520, height=200, layer=[
+        {"data": {"values": q[q.layer >= 0][["layer", "auc"]].to_dict("records")}, "mark": {"type": "line", "point": {"color": COLOUR["chicken"]}, "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y, "tooltip": [{"field": "layer", "title": "Block"}, {"field": "auc", "format": ".2f"}]}},
+        {"data": {"values": [dict(name=k, auc=v) for k, v in marks.items()]}, "layer": [
+            {"mark": {"type": "rule", "color": GREY, "strokeDash": [5, 4]}, "encoding": {"y": y}},
+            {"mark": {"type": "text", "align": "left", "dx": 4, "x": 520, "fontSize": 11, "color": GREY}, "encoding": {"y": y, "text": {"field": "name"}}}]}]), q, marks
+
+
+def pushed():
+    """What each direction, added to "music", makes the taggers hear: the share of clips past the bar 1% of captioned music passes, for four classes of sound."""
+    clips, labels = table("s_steer", "clips"), listing("s_listen", "s_steer/labels", RUNS["s_listen_steer"])
+    captions = np.flatnonzero(table("s_generate", "clips").group == "caption")
+    sounds = {"Chicken": CHICKEN, "Crow": ("Crow", "Caw"), "Alarm clock or beep": ("Alarm clock", "Beep, bleep"), "Music": ("Music",)}
+    names = {("word", "chicken"): "The word chicken", ("word", "duck"): "The word duck", ("sound", "chicken"): "Recorded chicken, less other animals", ("sound", "crow"): "Recorded crow, less other animals",
+             ("heard", "chicken"): "Recorded chicken, less music", ("heard", "dog"): "Recorded dog, less music", ("random", ""): "Random direction"}
+    got, base = ({t: a(t) for t in TAGGERS} for a in (lambda t: array("s_listen", f"s_steer/{t}", RUNS["s_listen_steer"]), lambda t: array("s_listen", t)[captions]))
+    rows = []
+    for sound, classes in sounds.items():
+        at = [labels.index(c) for c in classes]
+        if sound == "Music":
+            passed = np.mean([got[t][:, at].max(1) for t in TAGGERS], 0)
+        else:
+            passed = np.all([got[t][:, at].max(1) > np.quantile(base[t][:, at].max(1), 1 - FALSE_ALARM) for t in TAGGERS], 0)
+        for (kind, word, layer, strength), i in clips.groupby(["group", "word", "layer", "strength"]).groups.items():
+            rows.append(dict(direction=names[kind, word], block=f"Block {layer}", strength=str(strength), sound=sound if sound != "Music" else "Music (mean probability)", share=float(passed[clips.index.get_indexer(i)].mean())))
+    x = {"field": "strength", "type": "nominal", "title": "Strength", "axis": {"labelAngle": 0}}
+    y = {"field": "direction", "type": "nominal", "sort": list(names.values()), "title": None}
+    return dict(data={"values": rows}, facet={"row": {"field": "sound", "type": "nominal", "title": None, "sort": [*list(sounds)[:-1], "Music (mean probability)"]}, "column": {"field": "block", "type": "nominal", "title": None}},
+                spec={"width": 120, "height": 120, "mark": "rect", "encoding": {"x": x, "y": y, "color": {"field": "share", "type": "quantitative", "title": "Share of clips", "scale": {"scheme": "oranges", "domain": [0, 1]}, "legend": {"format": "%"}},
+                      "tooltip": [{"field": "direction"}, {"field": "strength"}, {"field": "sound"}, {"field": "share", "format": ".0%"}]}}), pd.DataFrame(rows)
+
+
+def clip(part, **about):
+    """The players of the clips of s_clips in a part that match."""
+    c = table("s_clips", "clips")
+    c = c[c.part == part]
+    for k, v in about.items():
+        c = c[c[k] == v]
+    if c.empty:
+        raise ValueError(f"no clip of {part} with {about}")
+    return " ".join(player(f"audio/{f}") for f in c.sort_values("seed").file)

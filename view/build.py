@@ -1,0 +1,43 @@
+"""The pages, built from the dataset, the clips of s_clips and s_play, and others' diagrams.
+
+python -m view.build        writes them to view/dist; python -m http.server -d view/dist serves them
+python -m view.build space  the same, then sends them to the Space
+"""
+
+import json
+import os
+import shutil
+import sys
+
+import soundfile
+
+from chicken import data
+from view import sources
+from view.index import SONGS, index
+from view.model import model_page
+from view.neurons import neurons_page
+from view.runs import RUNS, table
+
+OUT = "view/dist"
+
+
+def main():
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(f"{OUT}/audio/played")
+    for f in table("s_clips", "clips").file:
+        os.makedirs(os.path.dirname(f"{OUT}/audio/{f}"), exist_ok=True)
+        shutil.copy(data.fetch(f"s_clips/{RUNS['s_clips']}/{f}"), f"{OUT}/audio/{f}")
+    for name in SONGS:
+        audio, rate = soundfile.read(data.fetch(f"s_play/{RUNS['s_play']}/went/{name}-0.ogg"))
+        soundfile.write(f"{OUT}/audio/played/{name}-0.mp3", audio, rate, format="MP3")
+    sources.fetch(OUT)
+    recordings = json.load(open(data.fetch("recordings.json")))
+    model_page(f"{OUT}/model.html")
+    neurons_page(f"{OUT}/neurons.html")
+    index(f"{OUT}/index.html", recordings)
+    if sys.argv[1:] == ["space"]:
+        data.publish(OUT)
+
+
+if __name__ == "__main__":
+    main()

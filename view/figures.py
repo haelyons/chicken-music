@@ -293,3 +293,12 @@ def both_models():
     return dict(width=360, height={"step": 11}, data={"values": rows}, layer=[
         {"mark": {"type": "rule", "opacity": 0.6}, "encoding": {"y": y, "yOffset": offset, "x": x("low"), "x2": {"field": "high"}, "color": colour}},
         {"mark": {"type": "point", "filled": True, "size": 45, "opacity": 1}, "encoding": {"y": y, "yOffset": offset, "x": x("share"), "color": colour, "tooltip": [{"field": "prompt"}, {"field": "model"}, {"field": "count"}]}}]), pd.DataFrame(rows)
+
+
+def named(run=None):
+    """Of each thing's recordings, the place its own word takes among all the words of its kind at picking them out, over every block."""
+    out = {}
+    for name, thing in (("animals", "chicken"), ("instruments", "guitar")):
+        m = table("s_meet", f"{thing}/words", run).groupby(["word", "sound"]).auc.mean().unstack()
+        out[name] = pd.Series({t: int((m[t] >= m.loc[t, t]).sum()) for t in m.columns})
+    return out

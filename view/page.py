@@ -59,7 +59,7 @@ def clean(v):
 
 
 class Page:
-    """Text is written as Markdown's links and nothing else of it: [words](href). A figure is cited as {key}."""
+    """Text is written as Markdown's links and nothing else of it: [words](href). A figure is cited as {key}, or as [the finding]{key}, a link that ends in its number."""
 
     def __init__(self, title, num=0):
         self.parts, self.charts, self.figs, self.sections, self.title, self.num = [], 0, {}, [], title, num
@@ -111,6 +111,7 @@ class Page:
     def write(self, path):
         toc = "<nav><b>Contents</b>" + "".join(f'<a href="#{a}">{html.escape(t)}</a>' for a, t in self.sections) + "</nav>"
         body = "".join(self.parts).replace("\x03", toc)
+        body = re.sub(r"\[([^\]]+)\]\{(\w+)\}", lambda m: f'<a href="#fig-{m[2]}">{m[1]} (Fig. {self.figs[m[2]]})</a>', body)
         body = re.sub(r"\{(\w+)\}", lambda m: f'<a href="#fig-{m[1]}">Fig. {self.figs[m[1]]}</a>' if m[1] in self.figs else m[0], body)
         with open(path, "w") as f:
             f.write(HEAD.replace("{title}", html.escape(self.title)) + body + "<script>draw();</script></body></html>")

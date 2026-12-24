@@ -180,6 +180,7 @@ def index(path, recordings):
     p.fig("Clips from Stable Audio 3 Medium", "models_clips")
     p.table(["Prompt", "First three", "First three with a chicken"], [[f"“{q}”", f.clip("second", prompt=q), f.clip("heard", prompt=q) if ((clips.part == "heard") & (clips.prompt == q)).any() else ""]
             for q in ("chicken music", "chicken music, UK drill beat", "banjo chicken chase music", "funky chicken music", "rooster music", "chickens clucking")])
+    p.note("Powered by Stability AI.")
     p.fig("Words with -core and -wave endings, from Stable Audio 3 Medium", "core_second")
     p.table(["Word", "Plain", "-core", "Hyphen and core", "-wave"], [[w, *(f.clip("core_second", word=w, suffix=x, seed=0) for x in ("", "core", "-core", "wave"))] for w in ("chicken", "clown", "farm", "duck", "digi", "metal", "night", "hard")])
     p.note("The first clip for each word and ending.")

@@ -249,21 +249,22 @@ def entering(rows, width, names):
     order = list(dict.fromkeys(rows.blocks))
     x = {"field": "blocks", "type": "nominal", "sort": order, "title": "Blocks that read the second prompt", "axis": {"labelAngle": 0 if width == 1 else -45}}
     y = lambda f: {"field": f, "type": "quantitative", "title": "Share of the way to its music", "axis": {"format": "%"}}
-    return dict(data={"values": rows.to_dict("records")}, facet={"field": "pair", "type": "nominal", "title": None, "sort": list(names.values())}, columns=3 if len(names) > 2 else 2, spec={"width": 260, "height": 200, "layer": [
+    return dict(data={"values": rows.to_dict("records")}, facet={"field": "pair", "type": "nominal", "title": None, "sort": list(names.values())}, columns=2, spec={"width": 260, "height": 200, "layer": [
         {"mark": {"type": "bar", "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y("share"), "tooltip": [{"field": "blocks"}, {"field": "share", "format": ".0%"}]}},
         {"mark": {"type": "rule", "color": GREY}, "encoding": {"x": x, "y": y("low"), "y2": {"field": "high"}}}]})
 
 
-def cored(up=9, down=4):
+def cored(second=False, up=9, down=4):
     """What -core, -core with a hyphen and -wave add to chicken's music and take away: the music classes chickencore moves most, for each suffix."""
-    clips, labels = table("s_core", "clips"), np.array(listing("s_listen", "s_core/labels", RUNS["s_core"]))
-    odds = (logit(array("s_listen", "s_core/ast", RUNS["s_core"])) + logit(array("s_listen", "s_core/panns", RUNS["s_core"]))) / 2
+    run = RUNS["s_core_second" if second else "s_core"]
+    clips, labels = table("s_core", "stableaudio/clips" if second else "clips", run), np.array(listing("s_listen", "s_core/labels", run))
+    odds = (logit(array("s_listen", "s_core/ast", run)) + logit(array("s_listen", "s_core/panns", run))) / 2
     mean = lambda word, suffix: odds[clips.index[(clips.word == word) & (clips["style"] == suffix)]].mean(0)
     music = np.arange(list(labels).index("Music") + 1, list(labels).index("Exciting music") + 1)
     names = {"core": "chickencore", "-core": "chicken-core", "wave": "chickenwave"}
     moves = {name: mean("chicken", s) - mean("chicken", "") for s, name in names.items()}
     order = music[np.argsort(-moves["chickencore"][music])]
-    kept = list(dict.fromkeys([*order[:up], *(list(labels).index(c) for c in ("Techno", "Heavy metal")), *order[-down:]]))
+    kept = list(dict.fromkeys([*order[:up], *(list(labels).index(c) for c in ("Techno", "Heavy metal", "Disco", *(("Reggae", "Funny music", "Hip hop music") if second else ()))), *order[-down:]]))
     kept.sort(key=lambda i: -moves["chickencore"][i])
     points = [dict(label=labels[i], move=float(m[i]), suffix=name) for name, m in moves.items() for i in kept]
     colour = {"field": "suffix", "type": "nominal", "title": None, "scale": {"domain": list(names.values()), "range": ["#f58518", "#eeca3b", "#4c78a8"]}}

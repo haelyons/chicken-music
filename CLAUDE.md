@@ -2,7 +2,8 @@
 
 What does chicken music sound like to a music model? MusicGen-large (Meta, 2023) writes music from a prompt, one
 frame of audio tokens at a time. What "chicken" is inside it is read twice, from the word in a prompt and from
-recordings of chickens played to it, and the two are compared, then made audible.
+recordings of chickens played to it, and the two are compared, then made audible. What is found is tried on Stable Audio 3 Medium
+(Stability AI, 2026), a diffusion model that has heard chickens.
 
 Two analyses are kept apart. The targeted one compares the groups of words of `chicken/words.py`, chosen by us and frozen
 before the other was read. In the other the model shows what it puts near chicken, over a vocabulary no one chose for it.
@@ -36,6 +37,10 @@ before the other was read. In the other the model shows what it puts near chicke
 - With the start token at position 0, the code of codebook k and frame t is input at position t+1+k and predicted at t+k.
 - Guidance runs two rows on the same audio tokens, one with the text and one without. Say which row was read or edited.
 - Compare prompts at the same seed: a row draws the same noise whatever the prompt.
+- `chicken/second.py` reads Stable Audio 3 as `chicken/model.py` reads MusicGen, so one script compares both. Its text encoder is gated: a job that
+  loads it takes a read token as `--secret HF_TOKEN`.
+- A direction's strength is a multiple of how far a clip of music is from the average one, never of the stream's length, which a few constant
+  dimensions make up.
 
 ## Runs
 - Launch only from a clean committed tree, through `node.yaml`, whose head says how. Machines go down when idle.

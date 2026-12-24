@@ -10,7 +10,8 @@ that of made-up words of as many tokens. The tree joins nouns by average linkage
 
 Kept in ~/out/s_neighbours/<run>/: near.parquet, a row per site, block and word, for the words of WORDS and their TOP nearest;
 grounded.parquet, a row per site, block and word; path.parquet, a row per site, block and step up the tree from chicken; moved.parquet,
-every noun's rank from chicken in T5 and at each block.
+every noun's rank from chicken in T5 and at each block; pairs.parquet, for every two words of chicken/words.py, the share of nouns that are
+less like the first than the second is. kinds.parquet has WordNet's kind of every noun.
 
 python -m scripts.s_neighbours <run of s_sweep>
 """
@@ -23,11 +24,12 @@ import torch
 from scipy.cluster.hierarchy import linkage
 
 from chicken import run
-from chicken.vocabulary import HALVES
+from chicken.vocabulary import HALVES, kind
 from chicken.words import GROUPS
 
 K, TOP, LARGEST = 10, 40, 400
-WORDS = list(dict.fromkeys(w for ws in GROUPS.values() for w in ws)) + ["kitchen", "banjo", "guitar", "piano", "violin", "jazz", "dog"]
+OURS = list(dict.fromkeys(w for ws in GROUPS.values() for w in ws))
+WORDS = OURS + ["banjo", "guitar", "piano", "violin", "jazz", "dog"]
 
 
 def likeness(x, base):
@@ -49,7 +51,7 @@ def main():
     at = {w: i for i, w in enumerate(words.word)}
     noun = torch.as_tensor((words.stratum == "noun").to_numpy()).nonzero()[:, 0].cuda()
     rows = np.flatnonzero(keep)
-    near, grounded, path, moved = [], [], [], [words[["word", "stratum", "tokens"]]]
+    near, grounded, path, pairs, moved = [], [], [], [], [words[["word", "stratum", "tokens"]]]
 
     def ranks(sim, i):
         order = sim[i].clone()
@@ -67,6 +69,9 @@ def main():
             for j in r.argsort()[:TOP]:
                 near.append(dict(site=site, layer=layer, word=w, near=words.word[j], stratum=words.stratum[j], rank=int(r[j]), rank_second=int(again[j]),
                                  cosine=float(cos[at[w], j])))
+        for a in OURS:
+            less = (sim[at[a], noun][None] < sim[at[a], [at[b] for b in OURS]][:, None]).float().mean(1)
+            pairs.extend(dict(site=site, layer=layer, a=a, b=b, share=float(v)) for b, v in zip(OURS, less) if a != b)
         moved.append(pd.Series(ranks(sim, at["chicken"]), name=f"{site} {layer}"))
         if halves is not None:
             a, b = (torch.as_tensor(h).cuda().float() for h in halves)
@@ -94,6 +99,9 @@ def main():
     pd.DataFrame(near).to_parquet(f"{d}/near.parquet")
     pd.concat(grounded).to_parquet(f"{d}/grounded.parquet")
     pd.DataFrame(path).to_parquet(f"{d}/path.parquet")
+    pd.DataFrame(pairs).to_parquet(f"{d}/pairs.parquet")
+    nouns = words.word[words.stratum == "noun"]
+    pd.DataFrame(dict(word=nouns, kind=[kind(w) for w in nouns])).to_parquet(f"{d}/kinds.parquet")
     pd.concat(moved, axis=1).to_parquet(f"{d}/moved.parquet")
 
 

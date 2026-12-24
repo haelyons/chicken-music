@@ -28,6 +28,14 @@ def nouns():
     raise RuntimeError(f"only {len(out)} nouns by the rule")
 
 
+def kind(word):
+    """WordNet's file for the noun's commonest sense: animal, food, artifact, act... None for a word it has no noun for."""
+    nltk.download("wordnet", quiet=True)
+    from nltk.corpus import wordnet
+    senses = [x for x in wordnet.lemmas(word, "n")]
+    return max(senses, key=lambda x: x.count()).synset().lexname().removeprefix("noun.") if senses else None
+
+
 def pseudowords(words):
     """PSEUDO strings that look like `words` and are not words: letters drawn by the two before them."""
     rng, real, nexts = random.Random(0), set(top_n_list("en", 300000)), {}

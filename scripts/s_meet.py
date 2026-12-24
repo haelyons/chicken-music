@@ -13,7 +13,7 @@ the others' recordings, each thing weighing the same, in standard deviations ove
 
 Kept in ~/out/s_meet/<run>/<thing>/.
 
-python -m scripts.s_meet <run of s_sweep> <run of s_hear> <thing>
+python -m scripts.s_meet <run of s_sweep> <run of s_hear>/<set> <thing>
 """
 
 import os

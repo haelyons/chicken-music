@@ -12,7 +12,7 @@ nothing, since a few dimensions that never change make up nearly all of it. The 
 Kept in ~/out/s_steer/<run>/: clips.parquet, a row per clip, with the length of each direction before it was scaled, in the same unit;
 codes.npy in the same order.
 
-python -m scripts.s_steer <run of s_sweep> <run of s_hear>
+python -m scripts.s_steer <run of s_sweep> <run of s_hear>/<set>
 """
 
 import sys

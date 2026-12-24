@@ -6,7 +6,7 @@ same audio after the codec. The same for each animal of the second source.
 
 Kept in ~/out/s_probe/<run>/probe.parquet: a row per animal and block, with the AUC on the second source; block -1 is the signal's.
 
-python -m scripts.s_probe <run of s_hear>
+python -m scripts.s_probe <run of s_hear>/<set>
 """
 
 import sys

@@ -5,12 +5,13 @@ in length. AudioSet's balanced and evaluation sets are the first source: clips l
 the labels in `without`. For the animals there is a second, ESC-50, and FSD50K for the chickens. The instruments are what a music model should
 know both by name and by sound. Then every clip of a run of s_generate, without its prompt.
 
-Kept in ~/out/s_hear/<run>/: heard.parquet, a row per recording and then per clip, with what the taggers make of the recording after the
+Kept in ~/out/s_hear/<run>/<set>/: heard.parquet, a row per recording and then per clip, with what the taggers make of the recording after the
 codec; stream.npy and mlp.npy in the same order.
 
 python -m scripts.s_hear <run of s_generate> <animals or instruments>
 """
 
+import os
 import sys
 from dataclasses import dataclass
 
@@ -44,7 +45,8 @@ SECONDS, BATCH = 5, 32
 
 
 def main():
-    d, src, model = run.out(), run.of("s_generate", sys.argv[1]), MusicGen()
+    d, src, model = f"{run.out()}/{sys.argv[2]}", run.of("s_generate", sys.argv[1]), MusicGen()
+    os.makedirs(d, exist_ok=True)
     things = SETS[sys.argv[2]]
     found = recordings.audioset(things.audioset, things.without) + (recordings.esc50(list(things.esc50)) if things.esc50 else [])
     found += [r for label in things.fsd50k for r in recordings.fsd50k(label)]

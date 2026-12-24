@@ -10,7 +10,7 @@ Kept in ~/out/s_neurons/<run>/: owned.parquet, how many neurons each noun has, b
 words.parquet, every word's activation in each of them, by template, less its activation with no text; clips.parquet, every recording's and clip's
 in each of them, with no text.
 
-python -m scripts.s_neurons <run of s_sweep> <run of s_hear> <run of s_meet>
+python -m scripts.s_neurons <run of s_sweep> <run of s_hear>/<set> <run of s_meet>
 """
 
 import sys

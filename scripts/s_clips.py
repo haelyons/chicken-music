@@ -4,7 +4,7 @@
 - typical: for each of TYPICAL, the clip whose CLAP vector lies furthest along its prompt's mean, less the mean of all.
 - nouns: the first three clips of the NEAREST words to chicken by the sound of their music, and of the FURTHEST.
 - continued: what the model added to FSD50K's CC0 chickens, with no text and told "chickens clucking".
-- steered: SEEDS of each direction and strength of s_steer, after block BLOCK.
+- steered: SEEDS of each direction and strength of s_steer, after each of BLOCKS.
 - second: SEEDS of Stable Audio 3's clips for SECOND, where its run is given.
 
 Kept in ~/out/s_clips/<run>/: <part>/<name>.mp3, evened to the same loudness; clips.parquet, a row per file.
@@ -26,7 +26,7 @@ from chicken.alike import alike
 from chicken.model import RATE, MusicGen
 from chicken.words import ANIMALS
 
-SEEDS, NEAREST, FURTHEST, BLOCK = 3, 8, 2, 20
+SEEDS, NEAREST, FURTHEST, BLOCKS = 3, 8, 2, (20, 28)
 TYPICAL = ("music", "chicken music", "duck music", "cow music", "chickens clucking", "a rooster crowing", "rooster music", "hen music", "the Chicken Dance music", "funky chicken music",
            "chicken pickin guitar music", "banjo chicken chase music", "Cluck Old Hen fiddle music", "music, funk", "chicken music, funk", "chicken shop music", "kebab shop music", "coffee shop music",
            "grime music", "UK drill music")
@@ -72,9 +72,9 @@ def main():
     for i in clips.index[(clips.source == "fsd50k") & clips.id.isin(CC0) & clips.prompt.isin(["", "chickens clucking"])]:
         keep("continued", f"{clips.id[i]}-{named(clips.prompt[i]) or 'no-text'}", play(codes, [i])[0], prompt=clips.prompt[i], seed=0, recording=clips.id[i])
     clips, codes = pd.read_parquet(f"{steer}/clips.parquet"), np.load(f"{steer}/codes.npy", mmap_mode="r")
-    for i in clips.index[(clips.layer == BLOCK) & (clips.seed < SEEDS)]:
+    for i in clips.index[clips.layer.isin(BLOCKS) & (clips.seed < SEEDS)]:
         c = clips.loc[i]
-        keep("steered", named(f"{c.group} {c.word} {c.strength} {c.seed}"), play(codes, [i])[0], prompt=c.prompt, seed=int(c.seed), kind=c.group, word=c.word, strength=float(c.strength))
+        keep("steered", named(f"{c.group} {c.word} {c.layer} {c.strength} {c.seed}"), play(codes, [i])[0], prompt=c.prompt, seed=int(c.seed), kind=c.group, word=c.word, layer=int(c.layer), strength=float(c.strength))
     if len(sys.argv) > 7:
         second = run.at(sys.argv[7])
         clips, audio = pd.read_parquet(f"{second}/made/clips.parquet"), np.load(f"{second}/made/audio.npy", mmap_mode="r")

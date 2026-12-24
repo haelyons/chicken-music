@@ -24,6 +24,7 @@ p.lead { font-size: 13px; font-style: italic; margin: 20px 0 2px; } p.lead + p {
 table { border-collapse: collapse; font-size: 13px; margin: 8px 0; }
 th, td { border-bottom: 1px solid var(--line); padding: 4px 10px; text-align: left; vertical-align: middle; }
 th { color: var(--muted); font-weight: 600; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+img.diagram { display: block; box-sizing: border-box; width: 100%; background: #fff; padding: 12px; border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 4px; }
 audio { height: 32px; width: 190px; vertical-align: middle; }
 nav { font-size: 14px; margin: 28px 0 0; } nav b { display: block; margin-bottom: 4px; } nav a { display: block; padding: 2px 0; text-decoration: none; } nav a:hover { text-decoration: underline; }
 .vega-embed { max-width: 100%; overflow-x: auto; }
@@ -90,6 +91,11 @@ class Page:
     def fig(self, text, key):
         self.figs[key] = f"{self.num}.{len(self.figs) + 1}"
         self.add(f'<h3 id="fig-{key}"><a class="ref" href="#fig-{key}">Fig. {self.figs[key]}</a> {html.escape(text)}</h3>')
+
+    def diagram(self, d):
+        """A diagram of view/sources.py, linked to where it was published, and its credit."""
+        self.add(f'<a href="{html.escape(d.page)}"><img class="diagram" src="{d.file}" alt="{html.escape(d.alt)}" style="max-width: {d.width}px"></a>')
+        self.note(d.credit())
 
     def chart(self, **spec):
         self.charts += 1

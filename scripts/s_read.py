@@ -91,7 +91,7 @@ def main():
     units, words, clips = (pd.read_parquet(f"{src}/{n}.parquet") for n in ("neurons", "words", "clips"))
     words = words[words.stratum == "noun"].assign(x=lambda t: t.filter(regex=r"^t\d").mean(1), text=lambda t: t.word)
     clips = clips[clips.source.ne("s_generate") | clips.group.eq("caption")]
-    clips = clips.assign(x=clips.activation, text=np.where(clips.group == "caption", "Music: " + clips.prompt.fillna("").str.slice(0, 220), "Recording of a " + clips.animal.fillna("")))
+    clips = clips.assign(x=clips.activation, text=np.where(clips.group == "caption", "Music: " + clips.prompt.fillna("").str.slice(0, 220), "Recording of a " + clips.thing.fillna("")))
     os.makedirs(f"{d}/cards", exist_ok=True)
     cards, pairs = {}, {}
     for k in units.index:

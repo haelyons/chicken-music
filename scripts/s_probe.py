@@ -30,12 +30,12 @@ def main():
     rows = []
     for layer in range(-1, S.shape[1]):
         x = heard[SIGNAL].fillna(heard[SIGNAL].median()).to_numpy() if layer < 0 else S[:, layer].astype(np.float32)
-        for animal in sorted(heard.animal.iloc[second].unique()):
-            y = (heard.animal == animal).to_numpy()
+        for thing in sorted(heard.thing.iloc[second].unique()):
+            y = (heard.thing == thing).to_numpy()
             model = make_pipeline(StandardScaler(), RidgeClassifierCV(np.logspace(1, 6, 11), class_weight="balanced")).fit(x[first], y[first])
-            rows.append(dict(animal=animal, layer=layer, auc=roc_auc_score(y[second], model.decision_function(x[second]))))
+            rows.append(dict(thing=thing, layer=layer, auc=roc_auc_score(y[second], model.decision_function(x[second]))))
         print(layer, flush=True)
-    y = (heard.animal == "chicken").to_numpy()[second]
+    y = (heard.thing == "chicken").to_numpy()[second]
     print({t: roc_auc_score(y, heard[t].iloc[second]) for t in ("ast", "panns")}, flush=True)
     pd.DataFrame(rows).to_parquet(f"{d}/probe.parquet")
 

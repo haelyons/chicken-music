@@ -1,21 +1,22 @@
-"""Does the word chicken push MusicGen-large where the sound of a chicken does, and do the two meet in the same neurons?
+"""Does a thing's word push MusicGen-large where the thing's sound does, and do the two meet in the same neurons?
 
-From a run of s_sweep (words on the same audio) and one of s_hear (recordings with no text). For each of the animals both have, at each block:
-its word less the mean of the other animals' words, in standard deviations over the nouns; its recordings less the mean of the
-other animals' recordings, each animal weighing the same, in standard deviations over the recordings.
+From a run of s_sweep (words on the same audio) and one of s_hear (recordings with no text). For each of the things both have, things or
+instruments, at each block: its word less the mean of the other things' words, in standard deviations over the nouns; its recordings less the mean of
+the others' recordings, each thing weighing the same, in standard deviations over the recordings.
 
-- words.parquet: how well the direction of animal i's word tells recordings of animal j from those of the rest (AUC), all i and j. If words and
-  sounds meet animal by animal, i on i is higher than i on j; shuffled.parquet has how often a shuffle of the names does as well.
-- nouns.parquet: every noun's place along the direction of the recorded chicken, found on AudioSet; clips.parquet: the same for each clip of s_generate,
-  heard without its prompt; second.parquet: the AUC of that direction on the second source.
-- neurons.parquet: for each animal, its TOP neurons by word and by sound, with what each does on the half or the source it was not
+- words.parquet: how well the direction of thing i's word tells recordings of thing j from those of the rest (AUC), all i and j. If words and
+  sounds meet thing by thing, i on i is higher than i on j; shuffled.parquet has how often a shuffle of the names does as well.
+- nouns.parquet: every noun's place along the direction of the recordings of <thing>, found on AudioSet; clips.parquet: the same for each clip of
+  s_generate, heard without its prompt; second.parquet: the AUC of that direction on the second source, where there is one.
+- neurons.parquet: for each thing, its TOP neurons by word and by sound, with what each does on the half or the source it was not
   found on; overlap.parquet, how many of the TOP of word i are among the TOP of sound j.
 
-Kept in ~/out/s_meet/<run>/.
+Kept in ~/out/s_meet/<run>/<thing>/.
 
-python -m scripts.s_meet <run of s_sweep> <run of s_hear>
+python -m scripts.s_meet <run of s_sweep> <run of s_hear> <thing>
 """
 
+import os
 import sys
 
 import numpy as np
@@ -36,16 +37,17 @@ def auc(score, positive):
 
 
 def main():
-    d, sweep, hear = run.out(), run.of("s_sweep", sys.argv[1]), run.of("s_hear", sys.argv[2])
+    d, sweep, hear = f"{run.out()}/{sys.argv[3]}", run.of("s_sweep", sys.argv[1]), run.of("s_hear", sys.argv[2])
+    os.makedirs(d, exist_ok=True)
     words, heard = pd.read_parquet(f"{sweep}/words.parquet"), pd.read_parquet(f"{hear}/heard.parquet")
     at = {w: i for i, w in reversed(list(enumerate(words.word)))}
     noun = np.flatnonzero(words.stratum == "noun")
-    both = heard.animal.isin(set(words.word)) | (heard.source == "s_generate")
+    both = heard.thing.isin(set(words.word)) | (heard.source == "s_generate")
     first, second, clip = (np.flatnonzero(both & heard.source.isin(s)) for s in (["audioset"], ["esc50", "fsd50k"], ["s_generate"]))
-    animals = sorted(heard.animal.iloc[first].unique())
-    A, kind = len(animals), torch.as_tensor([animals.index(a) for a in heard.animal.iloc[first]]).cuda()
-    kind2 = torch.as_tensor([animals.index(a) for a in heard.animal.iloc[second]]).cuda()
-    others = lambda m: m - (m.sum(0, keepdim=True) - m) / (len(m) - 1)  # each animal less the mean of the rest
+    things = sorted(heard.thing.iloc[first].unique())
+    A, kind = len(things), torch.as_tensor([things.index(a) for a in heard.thing.iloc[first]]).cuda()
+    kind2 = torch.as_tensor([things.index(a) for a in heard.thing.iloc[second]]).cuda()
+    others = lambda m: m - (m.sum(0, keepdim=True) - m) / (len(m) - 1)  # each thing less the mean of the rest
     means = lambda x, k, which: torch.stack([x[k == a].mean(0) for a in which])
 
     def block(name, layer):
@@ -58,16 +60,16 @@ def main():
 
     W = {k: np.load(f"{sweep}/{k}.npy", mmap_mode="r") for k in ("stream", "mlp")}
     S = {k: np.load(f"{hear}/{k}.npy", mmap_mode="r") for k in ("stream", "mlp")}
-    index = [at[a] for a in animals]
+    index = [at[a] for a in things]
     pairs, shuffled, nouns, clips, again, tops, overlap = [], [], [], [], [], {}, []
     rng = torch.Generator().manual_seed(0)
     shuffles = torch.stack([torch.randperm(A, generator=rng) for _ in range(SHUFFLES)])
-    me, L = animals.index("chicken"), W["stream"].shape[2]
+    me, L = things.index(sys.argv[3]), W["stream"].shape[2]
     for layer in range(L):
         w, s = block("stream", layer)
         word, sound = others(w[index].mean(1)), others(means(s[first], kind, range(A)))
         table = torch.stack([auc(s[first] @ word.T, kind == a) for a in range(A)], 1).cpu()  # word i, recordings j
-        pairs += [dict(layer=layer, word=animals[i], sound=animals[j], auc=float(table[i, j]), cosine=float(torch.cosine_similarity(word[i], sound[j], 0)))
+        pairs += [dict(layer=layer, word=things[i], sound=things[j], auc=float(table[i, j]), cosine=float(torch.cosine_similarity(word[i], sound[j], 0)))
                   for i in range(A) for j in range(A)]
         chance = table[torch.arange(A)[None], shuffles].mean(1)
         shuffled.append(dict(layer=layer, matched=float(table.diag().mean()), shuffled=float(chance.mean()), p=float((chance >= table.diag().mean()).float().mean()),
@@ -77,7 +79,7 @@ def main():
         nouns.append(pd.DataFrame(dict(layer=layer, word=words.word.iloc[noun].to_numpy(), place=((place - place.mean()) / place.std()).cpu())))
         clips.append(pd.DataFrame(dict(layer=layer, clip=heard["clip"].iloc[clip].to_numpy(), place=(s[clip] @ axis).cpu())))
         again.append(dict(layer=layer, auc=float(auc((s[second] @ axis)[:, None], kind2 == me)[0])))
-    print("streams compared", flush=True)
+    print(pd.DataFrame(shuffled).round(3).to_string(), flush=True)
     score = {k: [] for k in ("word", "word again", "sound", "sound again")}
     have = [a for a in range(A) if (kind2 == a).any()]
     for layer in range(L):
@@ -89,15 +91,15 @@ def main():
         for a in have:
             two[a] = auc(s[second], kind2 == a).cpu()
         score["sound again"].append(two)
-    score = {k: torch.stack(v, 1).flatten(1) for k, v in score.items()}  # animal, neuron
+    score = {k: torch.stack(v, 1).flatten(1) for k, v in score.items()}  # thing, neuron
     N, rows = W["mlp"].shape[3], []
     for by in ("word", "sound"):
         tops[by] = score[by].topk(TOP).indices
-        for a, name in enumerate(animals):
+        for a, name in enumerate(things):
             for rank, i in enumerate(tops[by][a].tolist()):
-                rows.append(dict(animal=name, by=by, rank=rank, layer=i // N, neuron=i % N) | {k: float(v[a, i]) for k, v in score.items()})
-    overlap = [dict(word=animals[i], sound=animals[j], shared=len(set(tops["word"][i].tolist()) & set(tops["sound"][j].tolist()))) for i in range(A) for j in range(A)]
-    np.save(f"{d}/chicken.npy", torch.stack([v[me] for v in score.values()]).numpy().astype(np.float32))
+                rows.append(dict(thing=name, by=by, rank=rank, layer=i // N, neuron=i % N) | {k: float(v[a, i]) for k, v in score.items()})
+    overlap = [dict(word=things[i], sound=things[j], shared=len(set(tops["word"][i].tolist()) & set(tops["sound"][j].tolist()))) for i in range(A) for j in range(A)]
+    np.save(f"{d}/scores.npy", torch.stack([v[me] for v in score.values()]).numpy().astype(np.float32))
     for name, x in dict(words=pairs, shuffled=shuffled, second=again, neurons=rows, overlap=overlap).items():
         pd.DataFrame(x).to_parquet(f"{d}/{name}.parquet")
     pd.concat(nouns).to_parquet(f"{d}/nouns.parquet")

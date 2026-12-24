@@ -43,7 +43,7 @@ def main():
         del x
     pd.DataFrame(dict(word=names, tokens=words.tokens.iloc[noun].to_numpy(), **owned)).to_parquet(f"{d}/owned.parquet")
     found = pd.DataFrame(mine).sort_values("worst").head(STUDIED)
-    top = pd.read_parquet(f"{meet}/neurons.parquet").query("animal == 'chicken' and by == 'sound'").sort_values("sound again", ascending=False)
+    top = pd.read_parquet(f"{meet}/chicken/neurons.parquet").query("thing == 'chicken' and by == 'sound'").sort_values("sound again", ascending=False)
     found = pd.concat([found, top.head(STUDIED)[["by", "layer", "neuron", "sound", "sound again"]].assign(end="high")], ignore_index=True)
     rng = np.random.default_rng(0)
     drawn = pd.DataFrame(dict(by="random", end="high", layer=rng.choice(found.layer, STUDIED, replace=False), neuron=rng.integers(W.shape[3], size=STUDIED)))
@@ -54,7 +54,7 @@ def main():
     for k, r in found.iterrows():
         x = np.asarray(W[:, :, r.layer, r.neuron], np.float32) - none[r.layer, r.neuron]
         said.append(words[["word", "stratum"]].assign(unit=k, **{f"t{i}": x[:, i] for i in range(x.shape[1])}))
-        sounded.append(heard[["source", "id", "animal", "group", "prompt", "clip"]].assign(unit=k, activation=np.asarray(S[:, r.layer, r.neuron], np.float32)))
+        sounded.append(heard[["source", "id", "thing", "group", "prompt", "clip"]].assign(unit=k, activation=np.asarray(S[:, r.layer, r.neuron], np.float32)))
     pd.concat(said).to_parquet(f"{d}/words.parquet")
     pd.concat(sounded).to_parquet(f"{d}/clips.parquet")
 

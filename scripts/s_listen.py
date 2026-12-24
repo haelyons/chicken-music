@@ -4,7 +4,7 @@ Kept in ~/out/s_listen/<run>/<script>/, in the order of that run's clips: ast.np
 class of labels.json; clap.npy, CLAP's vector of the clip; signal.parquet, measures of the signal. words.npy holds CLAP's vectors of
 words.json: every prompt that is not a caption, and WORDS. source.json names the run listened to.
 
-python -m scripts.s_listen <script> <run>, or s_second <run>/made
+python -m scripts.s_listen <script> <run>, or <script> <run>/<part>
 """
 
 import json
@@ -27,7 +27,7 @@ def main():
     src, d = run.of(*sys.argv[1:3]), f"{run.out()}/{sys.argv[1]}"
     os.makedirs(d, exist_ok=True)
     clips = pd.read_parquet(f"{src}/clips.parquet")
-    if sys.argv[1] == "s_second":
+    if os.path.exists(f"{src}/audio.npy"):
         audio = np.load(f"{src}/audio.npy").astype(np.float32)
     else:
         codes, model = torch.as_tensor(np.load(f"{src}/codes.npy").astype(np.int64)), MusicGen()

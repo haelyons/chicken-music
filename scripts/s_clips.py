@@ -5,11 +5,12 @@
 - nouns: the first three clips of the NEAREST words to chicken by the sound of their music, and of the FURTHEST.
 - continued: what the model added to FSD50K's CC0 chickens, with no text and told "chickens clucking".
 - steered: SEEDS of each direction and strength of s_steer, after each of BLOCKS.
-- second: SEEDS of Stable Audio 3's clips for SECOND, where its run is given.
+- core: SEEDS of s_core's clips for the words of CORES.
+- second: SEEDS of Stable Audio 3's clips for SECOND; heard: its first SEEDS clips of the same in which both taggers hear a chicken, where there are any.
 
 Kept in ~/out/s_clips/<run>/: <part>/<name>.mp3, evened to the same loudness; clips.parquet, a row per file.
 
-python -m scripts.s_clips <s_generate> <its s_listen> <s_nouns> <its s_listen> <s_continue> <s_steer> [<s_second>]
+python -m scripts.s_clips <s_generate> <its s_listen> <s_nouns> <its s_listen> <s_continue> <s_steer> <s_core> <s_second>/made <its s_listen>
 """
 
 import json
@@ -23,6 +24,7 @@ import torch
 
 from chicken import recordings, run
 from chicken.alike import alike
+from chicken.listen import CHICKEN
 from chicken.model import RATE, MusicGen
 from chicken.words import ANIMALS
 
@@ -30,7 +32,8 @@ SEEDS, NEAREST, FURTHEST, BLOCKS = 3, 8, 2, (20, 28)
 TYPICAL = ("music", "chicken music", "duck music", "cow music", "chickens clucking", "a rooster crowing", "rooster music", "hen music", "the Chicken Dance music", "funky chicken music",
            "chicken pickin guitar music", "banjo chicken chase music", "Cluck Old Hen fiddle music", "music, funk", "chicken music, funk", "chicken shop music", "kebab shop music", "coffee shop music",
            "grime music", "UK drill music")
-SECOND = ("chicken music", "chickens clucking", "a rooster crowing", "duck music", "music", "chicken music, funk")
+CORES = ("chicken", "clown", "farm", "duck", "hard", "metal", "night", "digi")
+SECOND = ("chicken music", "chickens clucking", "a rooster crowing", "banjo chicken chase music", "rooster music", "funky chicken music", "chicken music, UK drill beat", "chicken shop music", "music, UK drill beat")
 CC0 = ("200330", "200335", "154957", "155145", "232495", "353252", "268018", "233160", "294464", "116135", "197103", "316921")
 
 
@@ -75,11 +78,19 @@ def main():
     for i in clips.index[clips.layer.isin(BLOCKS) & (clips.seed < SEEDS)]:
         c = clips.loc[i]
         keep("steered", named(f"{c.group} {c.word} {c.layer} {c.strength} {c.seed}"), play(codes, [i])[0], prompt=c.prompt, seed=int(c.seed), kind=c.group, word=c.word, layer=int(c.layer), strength=float(c.strength))
-    if len(sys.argv) > 7:
-        second = run.at(sys.argv[7])
-        clips, audio = pd.read_parquet(f"{second}/made/clips.parquet"), np.load(f"{second}/made/audio.npy", mmap_mode="r")
-        for i in clips.index[clips.prompt.isin(SECOND) & (clips.seed < SEEDS)]:
-            keep("second", f"{named(clips.prompt[i])}-{clips.seed[i]}", audio[i].astype(np.float32), prompt=clips.prompt[i], seed=int(clips.seed[i]))
+    core, second, second_heard = (run.at(p) for p in sys.argv[7:10])
+    clips, codes = pd.read_parquet(f"{core}/clips.parquet"), np.load(f"{core}/codes.npy", mmap_mode="r")
+    for i in clips.index[clips.word.isin(CORES) & (clips.seed < SEEDS)]:
+        keep("core", f"{named(clips.prompt[i])}-{clips.seed[i]}", play(codes, [i])[0], prompt=clips.prompt[i], seed=int(clips.seed[i]), word=clips.word[i], suffix=clips["style"][i])
+    clips, audio = pd.read_parquet(f"{second}/clips.parquet"), np.load(f"{second}/audio.npy", mmap_mode="r")
+    captions, labels = np.flatnonzero(pd.read_parquet(f"{made}/clips.parquet").group == "caption"), json.load(open(f"{made_heard}/labels.json"))
+    at = [labels.index(c) for c in CHICKEN]
+    bird = np.all([np.load(f"{second_heard}/{t}.npy")[:, at].max(1) > np.quantile(np.load(f"{made_heard}/{t}.npy")[captions][:, at].max(1), 0.99) for t in ("ast", "panns")], 0)
+    for prompt in SECOND:
+        mine = clips.index[clips.prompt == prompt]
+        for part, some in dict(second=mine[:SEEDS], heard=mine[bird[mine]][:SEEDS]).items():
+            for i in some:
+                keep(part, f"{named(prompt)}-{clips.seed[i]}", audio[i].astype(np.float32), prompt=prompt, seed=int(clips.seed[i]))
     pd.DataFrame(rows).to_parquet(f"{d}/clips.parquet")
     json.dump(sys.argv[1:], open(f"{d}/source.json", "w"))
     print(pd.DataFrame(rows).part.value_counts().to_string())

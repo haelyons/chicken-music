@@ -1,0 +1,25 @@
+"""The runs the pages are built from, and their tables as the dataset holds them."""
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from chicken import data
+
+RUNS = dict(
+    s_generate="20261224-d613c9e", s_calibrate="20261224-7180402", s_listen="20261224-24225ed", s_continue="20261224-bd721df", s_nouns="20261224-bd721df", s_listen_nouns="20261224-0067e5c",
+    s_sweep="20261224-bd721df", s_neighbours="20261224-43f6d52", s_meet="20261224-f388c0b", s_probe="20261224-0067e5c", s_neurons="20261224-f388c0b",
+)
+
+
+def table(script, file, run=None):
+    return pd.read_parquet(data.fetch(f"{script}/{run or RUNS[script]}/{file}.parquet"))
+
+
+def array(script, file, run=None):
+    return np.load(data.fetch(f"{script}/{run or RUNS[script]}/{file}.npy"))
+
+
+def listing(script, file, run=None):
+    return json.load(open(data.fetch(f"{script}/{run or RUNS[script]}/{file}.json")))

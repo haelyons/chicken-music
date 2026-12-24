@@ -120,6 +120,21 @@ class MusicGen:
         finally:
             hook.remove()
 
+    @contextmanager
+    def reading(self, layers, text):
+        """While it lasts, these blocks' cross-attention reads `text`, of as many tokens, in place of the text generate() was given; the row without text
+        stays without."""
+        def swap(m, args, kwargs):
+            states = kwargs["key_value_states"].clone()
+            states[: len(text.states)] = text.states
+            return args, kwargs | dict(key_value_states=states)
+        hooks = [self.layers[i].encoder_attn.register_forward_pre_hook(swap, with_kwargs=True) for i in layers]
+        try:
+            yield
+        finally:
+            for h in hooks:
+                h.remove()
+
     @torch.inference_mode()
     def decode(self, codes):
         """Audio (clip, sample) at RATE."""

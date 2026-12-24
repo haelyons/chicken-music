@@ -1,0 +1,164 @@
+"""The charts and tables of the pages, each from the runs that hold it. Nothing in them is typed in."""
+
+import math
+
+import numpy as np
+import pandas as pd
+
+from chicken.alike import alike, logit
+from chicken.words import GROUPS
+from view.page import COLOUR, GREY
+from view.runs import RUNS, array, listing, table
+
+TAGGERS = {"ast": "AST", "panns": "PANNs CNN14"}
+CHICKEN = ("Chicken, rooster", "Cluck", "Crowing, cock-a-doodle-doo")
+LEVELS = {"codec": "Alone, after the codec", "+10 dB": "10 dB louder than the music", "+0 dB": "As loud as the music", "-10 dB": "10 dB quieter", "-20 dB": "20 dB quieter"}
+FALSE_ALARM = 0.01
+
+
+def interval(k, n, z=1.96):
+    """A share's 95% interval, by Wilson's method."""
+    p, m = k / n, 1 + z * z / n
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / m
+    return (p + z * z / (2 * n)) / m - half, (p + z * z / (2 * n)) / m + half
+
+
+def heard():
+    """The clips of s_generate with each tagger's highest chicken probability, and the threshold 1% of the captions' clips pass."""
+    clips, labels = table("s_generate", "clips"), listing("s_listen", "labels")
+    at = [labels.index(c) for c in CHICKEN]
+    for t in TAGGERS:
+        clips[t] = array("s_listen", t)[:, at].max(1)
+    bar = {t: float(np.quantile(clips[t][clips.group == "caption"], 1 - FALSE_ALARM)) for t in TAGGERS}
+    return clips, bar
+
+
+def shares(rows, order, title, width=360):
+    """A dot and its 95% interval to a row and tagger: a row is (name, tagger, passed, of)."""
+    points = []
+    for name, tagger, k, n in rows:
+        low, high = interval(k, n)
+        points.append(dict(name=name, tagger=tagger, share=k / n, low=low, high=high, count=f"{k} of {n}"))
+    y = {"field": "name", "type": "nominal", "sort": order, "title": None}
+    offset = {"field": "tagger", "type": "nominal", "sort": list(TAGGERS.values())}
+    x = lambda f: {"field": f, "type": "quantitative", "scale": {"domain": [0, 1]}, "axis": {"format": "%"}, "title": title}
+    colour = {"field": "tagger", "type": "nominal", "title": "Tagger", "scale": {"domain": list(TAGGERS.values()), "range": ["#f58518", "#4c78a8"]}}
+    tips = [{"field": "name", "title": "Clips"}, {"field": "tagger", "title": "Tagger"}, {"field": "count", "title": "Heard as a chicken"}]
+    return dict(width=width, height={"step": 11}, data={"values": points}, layer=[
+        {"mark": {"type": "rule", "opacity": 0.6}, "encoding": {"y": y, "yOffset": offset, "x": x("low"), "x2": {"field": "high"}, "color": colour}},
+        {"mark": {"type": "point", "filled": True, "size": 45, "opacity": 1}, "encoding": {"y": y, "yOffset": offset, "x": x("share"), "color": colour, "tooltip": tips}}])
+
+
+def birds():
+    """How many clips each tagger hears a chicken in: real ones in music, by loudness, and the model's own."""
+    clips, bar = heard()
+    real = table("s_calibrate", "heard")
+    real = real[real.label.isin(["hen", "rooster", "Chicken_and_rooster"])]
+    rows = [(f"Real chicken: {name[0].lower()}{name[1:]}", TAGGERS[t], int((real[t][real.condition == c] > bar[t]).sum()), int((real.condition == c).sum()))
+            for c, name in LEVELS.items() for t in TAGGERS]
+    shown = ["chicken music", "chickens clucking", "a rooster crowing", "hen music", "the Chicken Dance music", "banjo chicken chase music", "duck music", "music"]
+    for p in shown:
+        mine = clips[(clips.prompt == p) & (clips.group != "caption")]
+        rows += [(f"“{p}”", TAGGERS[t], int((mine[t] > bar[t]).sum()), len(mine)) for t in TAGGERS]
+    return shares(rows, list(dict.fromkeys(r[0] for r in rows)), "Share of clips a tagger hears a chicken in"), rows
+
+
+def tagged(script="s_generate", listen=None):
+    """Clips and the mean of the two taggers' log odds of every AudioSet class."""
+    run, part = listen or (None, "")
+    clips, labels = table(script, "clips"), listing("s_listen", f"{part}labels", run)
+    return clips, (logit(array("s_listen", f"{part}ast", run)) + logit(array("s_listen", f"{part}panns", run))) / 2, np.array(labels)
+
+
+def wordings(word="chicken", top=12):
+    """What sets a word's music apart from the other fifteen words' in every one of six wordings: the classes that move the same way in all."""
+    clips, odds, labels = tagged("s_nouns", (RUNS["s_listen_nouns"], "s_nouns/"))
+    deep = clips[clips.group == "deep"]
+    words = list(dict.fromkeys(deep.word))
+    x = np.stack([[odds[deep.index[(deep.word == w) & (deep.template == t)]].mean(0) for t in range(6)] for w in words])
+    z = x[words.index(word)] - np.delete(x, words.index(word), 0).mean(0)
+    mean, same = z.mean(0), (np.sign(z) == np.sign(z.mean(0))).all(0)
+    order = [i for i in np.argsort(-mean) if same[i]]
+    kept = [i for i in order if mean[i] > 0][:top] + [i for i in order if mean[i] < 0][-top // 2 :]
+    points = [dict(label=labels[i], wording=t, move=float(z[t, i])) for i in kept for t in range(6)]
+    means = [dict(label=labels[i], move=float(mean[i])) for i in kept]
+    y = {"field": "label", "type": "nominal", "sort": [labels[i] for i in kept], "title": None}
+    x = {"field": "move", "type": "quantitative", "title": "Change in the class's log odds"}
+    return dict(width=420, height={"step": 18}, layer=[
+        {"data": {"values": [{"zero": 0}]}, "mark": {"type": "rule", "color": GREY, "strokeDash": [5, 4]}, "encoding": {"x": {"field": "zero", "type": "quantitative"}}},
+        {"data": {"values": points}, "mark": {"type": "point", "filled": True, "size": 22, "color": GREY, "opacity": 0.6}, "encoding": {"x": x, "y": y}},
+        {"data": {"values": means}, "mark": {"type": "tick", "thickness": 3, "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y, "tooltip": [{"field": "label"}, {"field": "move", "format": ".2f"}]}}])
+
+
+def likenesses():
+    """Every word's likeness to chicken by the sound of its music."""
+    run = RUNS["s_listen_nouns"]
+    return alike(table("s_nouns", "clips"), *(array("s_listen", f"s_nouns/{t}", run) for t in ("ast", "panns", "clap")))
+
+
+def going():
+    """What the model adds after three seconds of an animal or of music, by prompt."""
+    went = table("s_continue", "went")
+    music, rows = went[went.animal == "music"], []
+    bar = {t: float(np.quantile(music[f"added {t} chicken"], 1 - FALSE_ALARM)) for t in TAGGERS}
+    names = {"": "no text", "music": "“music”", "chicken music": "“chicken music”", "chickens clucking": "“chickens clucking”"}
+    for animal in ("chicken", "crow", "dog", "cow", "music"):
+        for prompt, name in names.items() if animal == "chicken" else [("", "no text")]:
+            mine = went[(went.animal == animal) & (went.prompt == prompt)]
+            label = f"After {'a ' if animal != 'music' else ''}{animal}, {name}"
+            rows += [(label, TAGGERS[t], int((mine[f"added {t} chicken"] > bar[t]).sum()), len(mine)) for t in TAGGERS]
+    return shares(rows, list(dict.fromkeys(r[0] for r in rows)), "Share of what it added that a tagger hears a chicken in"), rows
+
+
+def met():
+    """By block, how well a thing's word tells its own recordings from the others', for animals and for instruments, and what a shuffle of the names gives."""
+    lines, bands, rng = [], [], np.random.default_rng(0)
+    for name, thing in (("Animals", "chicken"), ("Instruments", "guitar")):
+        w = table("s_meet", f"{thing}/words")
+        for layer, g in w.groupby("layer"):
+            m = g.pivot(index="word", columns="sound", values="auc").to_numpy()
+            chance = [m[np.arange(len(m)), rng.permutation(len(m))].mean() for _ in range(4000)]
+            lines.append(dict(things=f"{name} ({len(m)})", layer=layer, auc=float(np.diag(m).mean())))
+            bands.append(dict(things=f"{name} ({len(m)})", layer=layer, low=float(np.quantile(chance, 0.025)), high=float(np.quantile(chance, 0.975))))
+    x = {"field": "layer", "type": "quantitative", "title": "Block", "scale": {"domain": [0, 47]}}
+    y = lambda f: {"field": f, "type": "quantitative", "title": "AUC of a word on its own thing's recordings", "scale": {"domain": [0.42, 0.68]}}
+    colour = {"field": "things", "type": "nominal", "title": None, "scale": {"range": [COLOUR["chicken"], COLOUR["duck"]]}}
+    return dict(width=520, height=260, layer=[
+        {"data": {"values": bands}, "mark": {"type": "area", "opacity": 0.18}, "encoding": {"x": x, "y": y("low"), "y2": {"field": "high"}, "color": colour}},
+        {"data": {"values": lines}, "mark": {"type": "line", "point": True}, "encoding": {"x": x, "y": y("auc"), "color": colour, "tooltip": [{"field": "things"}, {"field": "layer", "title": "Block"}, {"field": "auc", "format": ".3f"}]}}]), pd.DataFrame(lines), pd.DataFrame(bands)
+
+
+def near(blocks=(4, 12, 20, 28, 36, 44), top=10):
+    """Chicken's nearest nouns in T5 and after a few blocks."""
+    n = table("s_neighbours", "near")
+    n = n[(n.word == "chicken") & (n.stratum == "noun")].sort_values("rank")
+    row = lambda q: ", ".join(q.near.head(top))
+    return [["T5, before the decoder", row(n[n.site == "t5"])]] + [[f"Block {b}", row(n[(n.site == "stream") & (n.layer == b)])] for b in blocks]
+
+
+def kinds(top=20):
+    """WordNet's kind of chicken's nearest nouns, block by block, and of nouns at large."""
+    n, kind = table("s_neighbours", "near"), table("s_neighbours", "kinds").set_index("word").kind
+    say = lambda k: {"animal": "animal", "food": "food or plant", "plant": "food or plant", "artifact": "object", "person": "person", "act": "activity"}.get(k, "other")
+    order, colours = ["animal", "food or plant", "object", "person", "activity", "other"], ["#f58518", "#54a24b", "#4c78a8", "#b279a2", "#eeca3b", "#bab0ac"]
+    q = n[(n.word == "chicken") & (n.stratum == "noun") & (n.site == "stream")].sort_values("rank").groupby("layer").head(top)
+    rows = q.assign(kind=q.near.map(kind).map(say)).groupby(["layer", "kind"]).size().rename("n").reset_index()
+    at_large = kind.map(say).value_counts(normalize=True)
+    return dict(width=520, height=220, data={"values": rows.to_dict("records")}, mark={"type": "bar", "width": 9}, encoding={
+        "x": {"field": "layer", "type": "quantitative", "title": "Block", "scale": {"domain": [-1, 48]}}, "y": {"field": "n", "type": "quantitative", "stack": "zero", "title": f"Of chicken's {top} nearest nouns"},
+        "color": {"field": "kind", "type": "nominal", "title": "Kind of noun", "sort": order, "scale": {"domain": order, "range": colours}},
+        "order": {"field": "kind", "sort": "ascending"}, "tooltip": [{"field": "layer", "title": "Block"}, {"field": "kind"}, {"field": "n", "title": "Nouns"}]}), at_large
+
+
+def shops():
+    """How near each shop's word is to each genre's, in T5 and in three stretches of the decoder: the share of nouns that are further from the genre."""
+    p = table("s_neighbours", "pairs")
+    parts = {"T5": ("t5", range(1)), "Blocks 8–23": ("stream", range(8, 24)), "Blocks 24–39": ("stream", range(24, 40)), "Blocks 40–47": ("stream", range(40, 48))}
+    rows = []
+    for part, (site, layers) in parts.items():
+        q = p[(p.site == site) & p.layer.isin(layers) & p.a.isin(GROUPS["genre"]) & p.b.isin(GROUPS["shop"])].groupby(["a", "b"]).share.mean()
+        rows += [dict(part=part, genre=a, shop=b, share=float(v)) for (a, b), v in q.items()]
+    base = {"y": {"field": "shop", "type": "nominal", "sort": list(GROUPS["shop"]), "title": None}, "x": {"field": "genre", "type": "nominal", "sort": list(GROUPS["genre"]), "title": None}}
+    return dict(data={"values": rows}, facet={"field": "part", "type": "nominal", "sort": list(parts), "title": None}, columns=2, spec={"width": 230, "height": 110, "layer": [
+        {"mark": "rect", "encoding": {**base, "color": {"field": "share", "type": "quantitative", "title": "Nouns further off", "scale": {"scheme": "oranges", "domain": [0, 1]}, "legend": {"format": "%"}}}},
+        {"mark": {"type": "text", "fontSize": 11, "color": "#1d1d1f"}, "encoding": {**base, "text": {"field": "share", "type": "quantitative", "format": ".0%"}}}]}), pd.DataFrame(rows)

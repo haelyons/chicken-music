@@ -29,6 +29,14 @@ class Text:
         return Text(self.states.repeat_interleave(n, 0), self.mask.repeat_interleave(n, 0))
 
 
+@dataclass
+class Reading:
+    """Means over the positions read, in 16 bits, on the CPU."""
+    stream: torch.Tensor  # clip, layer, width: the residual stream after each block
+    cross: torch.Tensor  # clip, layer, width: what the block's cross-attention adds to it
+    mlp: torch.Tensor  # clip, layer, neuron: the block's MLP neurons after the GELU
+
+
 def delay(codes):
     """Codes (clip, codebook, frame) as the decoder is fed them: a start, then codebook k behind by k."""
     b, k, t = codes.shape
@@ -58,6 +66,22 @@ class MusicGen:
         x = delay(codes)
         out = self.decoder(x.flatten(0, 1), encoder_hidden_states=text.states, encoder_attention_mask=text.mask, use_cache=False)
         return out.logits.view(*x.shape, -1)
+
+    def read(self, codes, text, first=1, last=None):
+        """What the decoder holds at positions `first` to `last` with these codes given; position 0 is the start token."""
+        got = {"stream": [], "cross": [], "mlp": []}
+        mean = lambda x: x[:, first:last].float().mean(1).half()
+        hooks = []
+        for block in self.layers:
+            hooks += [block.register_forward_hook(lambda m, i, o: got["stream"].append(mean(o))),
+                      block.encoder_attn.register_forward_hook(lambda m, i, o: got["cross"].append(mean(o[0]))),
+                      block.fc2.register_forward_pre_hook(lambda m, i: got["mlp"].append(mean(i[0])))]
+        try:
+            self.forward(codes, text)
+        finally:
+            for h in hooks:
+                h.remove()
+        return Reading(**{k: torch.stack(v, 1).cpu() for k, v in got.items()})
 
     @torch.inference_mode()
     def generate(self, text, seed, frames):

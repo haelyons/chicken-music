@@ -12,7 +12,8 @@ from transformers import ASTFeatureExtractor, ASTForAudioClassification, ClapMod
 
 from chicken.model import RATE
 
-AST, CLAP = "MIT/ast-finetuned-audioset-10-10-0.4593", "laion/larger_clap_music"
+# larger_clap_music, as transformers has it, gives every text the same vector. Of the others this one best finds the clip a caption made.
+AST, CLAP = "MIT/ast-finetuned-audioset-10-10-0.4593", "laion/larger_clap_general"
 BATCH = 64
 # AudioSet's own names, in both taggers' order.
 CHICKEN = ("Chicken, rooster", "Cluck", "Crowing, cock-a-doodle-doo")

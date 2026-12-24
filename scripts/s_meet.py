@@ -39,7 +39,8 @@ def main():
     words, heard = pd.read_parquet(f"{sweep}/words.parquet"), pd.read_parquet(f"{hear}/heard.parquet")
     at = {w: i for i, w in reversed(list(enumerate(words.word)))}
     noun = np.flatnonzero(words.stratum == "noun")
-    first, second, clip = (np.flatnonzero(heard.source.isin(s)) for s in (["audioset"], ["esc50", "fsd50k"], ["s_generate"]))
+    both = heard.animal.isin(set(words.word)) | (heard.source == "s_generate")
+    first, second, clip = (np.flatnonzero(both & heard.source.isin(s)) for s in (["audioset"], ["esc50", "fsd50k"], ["s_generate"]))
     animals = sorted(heard.animal.iloc[first].unique())
     A, kind = len(animals), torch.as_tensor([animals.index(a) for a in heard.animal.iloc[first]]).cuda()
     kind2 = torch.as_tensor([animals.index(a) for a in heard.animal.iloc[second]]).cuda()

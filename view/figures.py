@@ -213,3 +213,42 @@ def clip(part, **about):
     if c.empty:
         raise ValueError(f"no clip of {part} with {about}")
     return " ".join(player(f"audio/{f}") for f in c.sort_values("seed").file)
+
+
+def entered(run, listen):
+    """How far a clip goes from one prompt's music to the other's when only some blocks read the other, and when all but those do. The way between the two prompts is
+    found on half the seeds and measured on the other half, by the taggers' log odds and by CLAP, and the two are averaged."""
+    clips = table("s_enter", "clips", run)
+    heard = {t: array("s_listen", f"s_enter/{t}", listen) for t in ("ast", "panns", "clap")}
+    spaces = [x for x in ((logit(heard["ast"]) + logit(heard["panns"])) / 2, heard["clap"])]
+    halves = [(np.arange(0, 32), np.arange(32, 64)), (np.arange(32, 64), np.arange(0, 32))]
+    rows, rng = [], np.random.default_rng(0)
+    for pair, g in clips.groupby("group", sort=False):
+        at = {k: q.index.to_numpy() for k, q in g.groupby(["word", "layer"])}
+        for (kind, layer), index in at.items():
+            if layer < 0:
+                continue
+
+            def moved(seeds):
+                out = []
+                for x in spaces:
+                    x = (x - x.mean(0)) / x.std(0)
+                    none, whole, some = x[at["only", -1]], x[at["but", -1]], x[index]
+                    for find, test in seeds:
+                        way = whole[find].mean(0) - none[find].mean(0)
+                        out.append((some[test].mean(0) - none[test].mean(0)) @ way / ((whole[test].mean(0) - none[test].mean(0)) @ way))
+                return float(np.mean(out))
+            draws = [moved([(rng.choice(a, 32), rng.choice(b, 32)) for a, b in halves]) for _ in range(100)]
+            rows.append(dict(pair=pair, kind=kind, layer=int(layer), share=moved(halves), low=float(np.quantile(draws, 0.025)), high=float(np.quantile(draws, 0.975))))
+    return pd.DataFrame(rows)
+
+
+def entering(rows, width, names):
+    """entered() as bars, a panel to a pair."""
+    rows = rows[rows.kind == "only"].assign(pair=lambda t: t.pair.map(names), blocks=lambda t: [f"{a}–{a + width - 1}" if width > 1 else str(a) for a in t.layer])
+    order = list(dict.fromkeys(rows.blocks))
+    x = {"field": "blocks", "type": "nominal", "sort": order, "title": "Blocks that read the second prompt", "axis": {"labelAngle": 0 if width == 1 else -45}}
+    y = lambda f: {"field": f, "type": "quantitative", "title": "Share of the way to its music", "axis": {"format": "%"}}
+    return dict(data={"values": rows.to_dict("records")}, facet={"field": "pair", "type": "nominal", "title": None, "sort": list(names.values())}, columns=3 if len(names) > 2 else 2, spec={"width": 260, "height": 200, "layer": [
+        {"mark": {"type": "bar", "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y("share"), "tooltip": [{"field": "blocks"}, {"field": "share", "format": ".0%"}]}},
+        {"mark": {"type": "rule", "color": GREY}, "encoding": {"x": x, "y": y("low"), "y2": {"field": "high"}}}]})

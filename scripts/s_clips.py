@@ -5,12 +5,12 @@
 - nouns: the first three clips of the NEAREST words to chicken by the sound of their music, and of the FURTHEST.
 - continued: what the model added to FSD50K's CC0 chickens, with no text and told "chickens clucking".
 - steered: SEEDS of each direction and strength of s_steer, after each of BLOCKS.
-- core: SEEDS of s_core's clips for the words of CORES.
+- core and core_second: SEEDS of s_core's clips for the words of CORES, from MusicGen-large and from Stable Audio 3.
 - second: SEEDS of Stable Audio 3's clips for SECOND; heard: its first SEEDS clips of the same in which both taggers hear a chicken, where there are any.
 
 Kept in ~/out/s_clips/<run>/: <part>/<name>.mp3, evened to the same loudness; clips.parquet, a row per file.
 
-python -m scripts.s_clips <s_generate> <its s_listen> <s_nouns> <its s_listen> <s_continue> <s_steer> <s_core> <s_second>/made <its s_listen>
+python -m scripts.s_clips <s_generate> <its s_listen> <s_nouns> <its s_listen> <s_continue> <s_steer> <s_core> <s_second>/made <its s_listen> <s_core>/stableaudio
 """
 
 import json
@@ -91,6 +91,10 @@ def main():
         for part, some in dict(second=mine[:SEEDS], heard=mine[bird[mine]][:SEEDS]).items():
             for i in some:
                 keep(part, f"{named(prompt)}-{clips.seed[i]}", audio[i].astype(np.float32), prompt=prompt, seed=int(clips.seed[i]))
+    second_core = run.at(sys.argv[10])
+    clips, audio = pd.read_parquet(f"{second_core}/clips.parquet"), np.load(f"{second_core}/audio.npy", mmap_mode="r")
+    for i in clips.index[clips.word.isin(CORES) & (clips.seed < SEEDS)]:
+        keep("core_second", f"{named(clips.prompt[i])}-{clips.seed[i]}", audio[i].astype(np.float32), prompt=clips.prompt[i], seed=int(clips.seed[i]), word=clips.word[i], suffix=clips["style"][i])
     pd.DataFrame(rows).to_parquet(f"{d}/clips.parquet")
     json.dump(sys.argv[1:], open(f"{d}/source.json", "w"))
     print(pd.DataFrame(rows).part.value_counts().to_string())

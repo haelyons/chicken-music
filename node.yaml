@@ -1,6 +1,6 @@
 # A machine on Lambda. Launch only from a clean committed tree. The first command makes it, the second runs a script on it:
 #   sky launch -c chicken node.yaml --gpus GH200:1 --infra lambda/us-east-3 -i 45 --down
-#   sky exec chicken node.yaml --env COMMIT=$(git log -1 --format=%cd-%h --date=format:%Y%m%d) --env RUN='scripts.s_generate'
+#   sky exec chicken node.yaml --gpus GH200:1 --env COMMIT=$(git log -1 --format=%cd-%h --date=format:%Y%m%d) --env RUN='scripts.s_generate'
 #   rsync -a chicken:out/<script>/<run> ~/out/<script>/
 name: chicken
 resources:

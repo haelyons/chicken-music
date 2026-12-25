@@ -40,6 +40,14 @@ function draw() {
   document.getElementById("theme").textContent = dark() ? "Light mode" : "Dark mode";
 }
 function toggle() { const t = dark() ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("theme", t); } catch (e) {} draw(); }
+// A private Space signs only the address of the page it frames. Its cookie is not sent from inside a frame, and a browser may trim the Referer, so the page signs what it links to and loads.
+function sign() {
+  const key = new URLSearchParams(location.search).get("__sign");
+  if (key) for (const e of document.querySelectorAll('a[href]:not([href^="#"]), img[src], audio[src]')) {
+    const at = e.hasAttribute("src") ? "src" : "href", url = new URL(e.getAttribute(at), location);
+    if (url.host === location.host) { url.searchParams.set("__sign", key); e.setAttribute(at, url); }
+  }
+}
 document.addEventListener("play", e => { for (const a of document.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!document.documentElement.dataset.theme) draw(); });
 </script></head><body><button id="theme" onclick="toggle()">Dark mode</button>"""
@@ -114,7 +122,7 @@ class Page:
         body = re.sub(r"\[([^\]]+)\]\{(\w+)\}", lambda m: f'<a href="#fig-{m[2]}">{m[1]} (Fig. {self.figs[m[2]]})</a>', body)
         body = re.sub(r"\{(\w+)\}", lambda m: f'<a href="#fig-{m[1]}">Fig. {self.figs[m[1]]}</a>' if m[1] in self.figs else m[0], body)
         with open(path, "w") as f:
-            f.write(HEAD.replace("{title}", html.escape(self.title)) + body + "<script>draw();</script></body></html>")
+            f.write(HEAD.replace("{title}", html.escape(self.title)) + body + "<script>sign(); draw();</script></body></html>")
 
 
 def nth(n):

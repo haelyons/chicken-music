@@ -68,13 +68,13 @@ class MusicGen:
         h = self.project(self.t5(**t).last_hidden_state) * t.attention_mask[..., None]
         return Text(h.half(), t.attention_mask)
 
-    @torch.inference_mode()
     def forward(self, codes, text):
         """Logits (clip, codebook, position, code) with the codes given: codebook k of frame t is predicted at t+k."""
         x = delay(codes)
         out = self.decoder(x.flatten(0, 1), encoder_hidden_states=text.states, encoder_attention_mask=text.mask, use_cache=False)
         return out.logits.view(*x.shape, -1)
 
+    @torch.inference_mode()
     def read(self, codes, text, first=1, last=None):
         """What the decoder holds at positions `first` to `last` with these codes given; position 0 is the start token."""
         got = {"stream": [], "cross": [], "mlp": []}
@@ -96,10 +96,17 @@ class MusicGen:
         """How well each row of `text` predicts one recording (sample) at RATE: the mean log probability of its codes. The last value is with no text."""
         codes = self.encode(torch.as_tensor(audio)[None])
         text = text + self.text([""]).none().like(text)
-        n, frames = len(text.states), codes.shape[-1]
-        logits = self.forward(codes.expand(n, -1, -1), text)
-        out = [logits[:, k, k : k + frames].float().log_softmax(-1).gather(-1, codes[:, k, :, None].expand(n, -1, -1))[..., 0].mean(1) for k in range(BOOKS)]
-        return torch.stack(out, 1).mean(1).cpu().numpy()
+        n = len(text.states)
+        return self.likely(codes.expand(n, -1, -1), text).mean(1).cpu().numpy()
+
+    def likely(self, codes, text):
+        """The log probability of every frame (clip, frame), the mean over its codebooks."""
+        logits, frames = self.forward(codes, text), codes.shape[-1]
+        return torch.stack([logits[:, k, k : k + frames].float().log_softmax(-1).gather(-1, codes[:, k, :, None])[..., 0] for k in range(BOOKS)]).mean(0)
+
+    def play(self, prompts, seed, seconds):
+        """Audio (clip, sample) at RATE. Row i draws the same noise whatever the prompts."""
+        return self.decode(self.generate(self.text(prompts), seed, round(seconds * FPS))).cpu()
 
     def asked(self, prompts, seconds):
         """Prompts as fits() takes them, whatever the length of the recordings."""

@@ -1,4 +1,4 @@
-"""What do listeners that are not people hear in the clips of a run of s_generate, s_nouns, s_steer or s_second?
+"""What do listeners that are not people hear in the clips of a run of s_generate, s_nouns, s_steer, s_second or s_say?
 
 Kept in ~/out/s_listen/<run>/<script>/, in the order of that run's clips: ast.npy and panns.npy, each tagger's probability of each
 class of labels.json; clap.npy, CLAP's vector of the clip; signal.parquet, measures of the signal. words.npy holds CLAP's vectors of

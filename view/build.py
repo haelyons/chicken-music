@@ -16,9 +16,8 @@ from view import sources
 from view.index import SONGS, index
 from view.model import model_page
 from view.neurons import neurons_page
+from view.page import OUT
 from view.runs import RUNS, table
-
-OUT = "view/dist"
 
 
 def main():

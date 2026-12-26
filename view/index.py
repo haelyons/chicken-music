@@ -23,6 +23,7 @@ def index(path, recordings):
     p.para("I asked MusicGen-large, Meta's text-to-music model, for “chicken music” and for the music of other animals. I used the same random numbers for each clip in a column, so only the word differs between them. I didn't pick any by ear.")
     p.fig("Three clips each of chicken, duck and cow music, and of plain music", "grid")
     p.table(["Prompt", "Clips"], [[f"“{f'{a} music'.strip()}”", f.clip("grid", prompt=f"{a} music".strip())] for a in ANIMALS])
+    p.note("Click on a waveform to play the clip from there. Its height is relative to the loudest moment of that clip.")
     chart, _ = f.birds()
     p.fig("Chickens heard by two sound taggers, in real and generated clips", "birds")
     p.chart(**chart)

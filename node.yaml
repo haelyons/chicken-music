@@ -13,7 +13,7 @@ setup: |
   curl -LsSf https://astral.sh/uv/install.sh | sh
   ~/.local/bin/uv venv ~/venv --python 3.12 --allow-existing
   ~/.local/bin/uv pip install -q -p ~/venv/bin/python torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-  ~/.local/bin/uv pip install -q -p ~/venv/bin/python transformers==5.27.1 accelerate sentencepiece hf_transfer pandas pyarrow scipy scikit-learn librosa soundfile panns-inference nltk wordfreq einops einops-exts
+  ~/.local/bin/uv pip install -q -p ~/venv/bin/python transformers==5.27.1 accelerate sentencepiece hf_transfer pandas pyarrow scipy scikit-learn librosa soundfile panns-inference nltk wordfreq einops einops-exts piper-tts
   ~/.local/bin/uv pip install -q -p ~/venv/bin/python --no-deps git+https://github.com/Stability-AI/stable-audio-3@4007b6f2987bcb760626c2b4ae3e3541753984e9
   HF_HUB_ENABLE_HF_TRANSFER=1 ~/venv/bin/hf download facebook/musicgen-large --exclude state_dict.bin compression_state_dict.bin
   nvidia-smi --query-gpu=name,memory.total --format=csv,noheader

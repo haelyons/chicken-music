@@ -11,6 +11,7 @@ from chicken.model import RATE, Reading
 NAME, OWN_RATE = "medium-base", 44100
 STEPS, GUIDANCE = 50, 7.0  # what its documentation gives for the base model
 NOISE = 0.5  # the share of noise in what it is read on
+LEVELS, DRAWS = (0.3, 0.5, 0.7, 0.9), 2  # and in what it is scored on
 
 
 class StableAudio:
@@ -38,12 +39,38 @@ class StableAudio:
         """What cross-attention and the rest are given for these prompts."""
         return self.model.conditioner([dict(prompt=p, seconds_total=seconds) for p in prompts], "cuda")
 
+    def asked(self, prompts, seconds):
+        """Prompts as fits() takes them, for recordings of `seconds`."""
+        return self.given([*prompts, ""], seconds)
+
+    @torch.inference_mode()
+    def fits(self, audio, asked):
+        """How well each prompt predicts one recording (sample) at RATE: less the mean squared error in taking noise off it, over LEVELS and DRAWS that are the same for every prompt.
+        The last value is with no text."""
+        z = self.encode(torch.as_tensor(audio)[None])
+        inputs = self.inputs(asked, z.expand(len(asked["prompt"][0]), -1, -1))
+        inputs["cross_attn_cond"] = torch.cat([inputs["cross_attn_cond"][:-1], torch.zeros_like(inputs["cross_attn_cond"][-1:])])
+        n, gen, out = len(inputs["cross_attn_cond"]), torch.Generator("cuda").manual_seed(0), []
+        for level in LEVELS:
+            for _ in range(DRAWS):
+                noise = torch.randn(z.shape, generator=gen, device="cuda").to(z)
+                got = self.model.model(((1 - level) * z + level * noise).expand(n, -1, -1), torch.full((n,), level, device="cuda"), **inputs)
+                out.append(-(got.float() - (noise - z).float()).square().mean((1, 2)))
+        return torch.stack(out).mean(0).cpu().numpy()
+
+    def holds(self, audio):
+        """The residual stream after each block (layer, width), the mean over one recording heard with no text."""
+        return self.read(self.encode(torch.as_tensor(audio)[None]), self.given([""], len(audio) / RATE), text=False).stream[0].numpy()
+
+    def inputs(self, given, latents):
+        """What the transformer is given beside the latents."""
+        n, _, frames = latents.shape
+        return self.model.get_conditioning_inputs({**given, "inpaint_mask": [latents.new_zeros(n, 1, frames)], "inpaint_masked_input": [torch.zeros_like(latents)]})
+
     @torch.inference_mode()
     def read(self, latents, given, text=True):
         """What the blocks hold over the clip's frames; with no text, cross-attention is given zeros, as in guidance's other row."""
-        n, _, frames = latents.shape
-        blank = latents.new_zeros(n, 1, frames)
-        inputs = self.model.get_conditioning_inputs({**given, "inpaint_mask": [blank], "inpaint_masked_input": [torch.zeros_like(latents)]})
+        n, inputs = len(latents), self.inputs(given, latents)
         if not text:
             inputs["cross_attn_cond"] = torch.zeros_like(inputs["cross_attn_cond"])
         noise = torch.randn(latents.shape[1:], generator=torch.Generator("cuda").manual_seed(0), device="cuda").to(latents)

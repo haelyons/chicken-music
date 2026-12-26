@@ -25,16 +25,10 @@ import pandas as pd
 import torch
 
 from chicken import run
+from chicken.match import auc
 from chicken.vocabulary import HALVES
 
 TOP, SHUFFLES = 200, 20000
-
-
-def auc(score, positive):
-    """Of each column of `score`, over the rows: the chance that a positive row is above another."""
-    ranks = score.argsort(0).argsort(0).float() + 1
-    n = positive.sum()
-    return (ranks[positive].sum(0) - n * (n + 1) / 2) / (n * (len(positive) - n))
 
 
 def main():

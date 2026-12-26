@@ -23,6 +23,13 @@ class Text:
         """The row guidance runs without the text: the model was trained on it, and its cross-attention adds nothing."""
         return Text(torch.zeros_like(self.states), torch.zeros_like(self.mask))
 
+    def like(self, other):
+        """One prompt, padded to as many tokens as `other` has."""
+        n = other.states.shape[1]
+        states, mask = other.states.new_zeros(1, n, other.states.shape[2]), other.mask.new_zeros(1, n)
+        states[:, : self.states.shape[1]], mask[:, : self.mask.shape[1]] = self.states, self.mask
+        return Text(states, mask)
+
     def __add__(self, other):
         return Text(torch.cat([self.states, other.states]), torch.cat([self.mask, other.mask]))
 
@@ -83,6 +90,24 @@ class MusicGen:
             for h in hooks:
                 h.remove()
         return Reading(**{k: torch.stack(v, 1).cpu() for k, v in got.items()})
+
+    @torch.inference_mode()
+    def fits(self, audio, text):
+        """How well each row of `text` predicts one recording (sample) at RATE: the mean log probability of its codes. The last value is with no text."""
+        codes = self.encode(torch.as_tensor(audio)[None])
+        text = text + self.text([""]).none().like(text)
+        n, frames = len(text.states), codes.shape[-1]
+        logits = self.forward(codes.expand(n, -1, -1), text)
+        out = [logits[:, k, k : k + frames].float().log_softmax(-1).gather(-1, codes[:, k, :, None].expand(n, -1, -1))[..., 0].mean(1) for k in range(BOOKS)]
+        return torch.stack(out, 1).mean(1).cpu().numpy()
+
+    def asked(self, prompts, seconds):
+        """Prompts as fits() takes them, whatever the length of the recordings."""
+        return self.text(prompts)
+
+    def holds(self, audio):
+        """The residual stream after each block (layer, width), the mean over one recording heard with no text."""
+        return self.read(self.encode(torch.as_tensor(audio)[None]), self.text([""]).none()).stream[0].numpy()
 
     @torch.inference_mode()
     def generate(self, text, seed, frames, given=None, draws=None):

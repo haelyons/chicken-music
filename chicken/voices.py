@@ -24,10 +24,11 @@ WHISPER = "openai/whisper-large-v3-turbo"
 def _take(job):
     """Writes the clips `wanted` of one archive of the corpus to KEPT."""
     split, n, wanted = job
+    wanted = {link.replace("/", "_"): link for link in wanted}  # the index has a folder to a word, the archives do not
     with tarfile.open(hf_hub_download(CORPUS, f"data/opus/en/{split}/audio/{n}.tar.gz", repo_type="dataset"), "r|gz") as t:
         for m in t:
-            link = "/".join(m.name.split("/")[-2:])
-            if link in wanted:
+            link = wanted.get(m.name.split("/")[-1])
+            if link:
                 os.makedirs(os.path.dirname(f"{KEPT}/{link}"), exist_ok=True)
                 with open(f"{KEPT}/{link}", "wb") as f:
                     f.write(t.extractfile(m).read())

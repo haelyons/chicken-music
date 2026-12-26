@@ -24,9 +24,11 @@ before the other was read. In the other the model shows what it puts near chicke
 - Follow /andrej-karpathy-skills:karpathy-guidelines.
 
 ## Pages
-- `view/` builds the pages from the dataset: `runs.py` names the runs, `figures.py` draws each chart from them, `index.py` holds the results, `model.py`
-  how MusicGen works, `neurons.py` the neurons, `page.py` what every page is made of. `python -m view.build`, then serve `view/dist/`, which is never
-  committed; `python -m view.build space` sends it to the HF Space `hal2k/chicken-music`, private until its author opens it.
+- `view/` builds the pages from the dataset: `runs.py` names the runs, `figures.py` draws each chart from them, `index.py` holds the opening, the site map
+  and a few figures lifted from the other pages (`Page.lift`), `results.py` the results, `model.py` how MusicGen works, `neurons.py` the neurons, `page.py`
+  what every page is made of. The index is built last, in English (`index.html`) and French (`index.fr.html`): its words, and those of the figures it lifts, are
+  written side by side with `both()`. `python -m view.build`, then serve `view/dist/`, which is never
+  committed; `python -m view.build space` sends it to the HF Space `hal2k/chicken-music`, which is public.
 - Diagrams are other people's, never ours: `view/sources.py` downloads each from its publisher, checks its hash and credits it. So are the
   recordings: `recordings.json` in the dataset has each one's source and licence, and only what its licence allows is played.
 - A clip is chosen by a rule (`scripts/s_clips.py`), never by ear.

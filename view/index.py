@@ -1,207 +1,84 @@
-"""index.html: what chicken music sounds like to MusicGen-large, what the word and the sound are inside it, and clips of each to hear."""
+"""index.html: why ask a music model for chicken music, what it gave, the pages that show it, and a few of their clips and figures. In English, and in French
+as index.fr.html, whose jokes are translated for their tone and not word by word."""
 
-import pandas as pd
-
-from chicken.words import ANIMALS
 from view import figures as f
-from view.neurons import scores
-from view.page import Page, nth, player
-from view.runs import RUNS, table
-from view.sources import DIAGRAMS as D
+from view.page import PAGES, WRITTEN, Page, both
 
-SONGS = ("jamendo_623307_zacapeya", "saint_saens_hens_roosters", "mussorgsky_unhatched_chicks", "hen_cackle_1924", "chicken_reel_1914", "fsd_232495", "fsd_233160")  # those whose licence lets them be played here
+SHOWN = ("grid", "wordings", "nearest", "met", "models", "models_clips", "core_second")  # the figures the index lifts from their pages, by key, in its opening's order
 
 
-def index(path, recordings):
-    p = Page("Chicken music in MusicGen-large", 0)
-    p.para("Page 0 | [How MusicGen-large works (page 1)](model.html) | [Neurons (page 2)](neurons.html)")
-    at = len(p.parts)
-    clips = table("s_clips", "clips")
-    p.contents()
-
-    p.h2("Prompts for chicken, duck and cow music", "asked")
-    p.para("I asked MusicGen-large, Meta's text-to-music model, for “chicken music” and for the music of other animals. I used the same random numbers for each clip in a column, so only the word differs between them. I didn't pick any by ear.")
-    p.fig("Three clips each of chicken, duck and cow music, and of plain music", "grid")
-    p.table(["Prompt", "Clips"], [[f"“{f'{a} music'.strip()}”", f.clip("grid", prompt=f"{a} music".strip())] for a in ANIMALS])
-    p.note("Click on a waveform to play the clip from there. Its height is relative to the loudest moment of that clip.")
-    chart, _ = f.birds()
-    p.fig("Chickens heard by two sound taggers, in real and generated clips", "birds")
-    p.chart(**chart)
-    p.note("Taggers are models trained to name sounds. I set each to hear a chicken in 1% of ordinary music. Lines are 95% intervals.")
-    p.para("The taggers hear most real chickens that are as loud as the music around them. In what MusicGen-large made they hear almost none, even when the prompt is “chickens clucking”.")
-
-    p.h2("Music for chicken against other words", "sound")
-    p.para("I tried chicken and fifteen other words in prompts for MusicGen-large. I used six wordings for each, such as “a chicken song” and “music for chicken”, and compared the taggers' scores.")
-    p.fig("Sounds that chicken adds or takes away in all six wordings", "wordings")
-    p.chart(**f.wordings())
-    p.note("Each dot is one wording: the average score of chicken's clips less that of the other fifteen words' clips, in log odds. The orange line is the mean of the six.")
-    p.para("The word does change the music. With chicken I get a small acoustic band, with plucked and bowed strings, a bass and a harmonica. I get less dubstep, hip hop and rap than with the other words.")
+def index(out):
+    p = Page(both("The concept of chicken in music models", "Le concept de poulet dans les modèles de musique"), 0)
     like = f.likenesses()
-    rank = like.rank(ascending=False).astype(int)
-    p.para(f"I then had MusicGen-large play the music of {len(like):,} other words, most of them common nouns drawn at random. I wanted to know which word gave me music most like chicken's.")
-    p.fig("Words whose music sounds most and least like chicken's", "alike")
-    files = clips[clips.part == "nouns"].set_index("prompt").file
-    p.table(["Rank", "Word", "First three clips"], [["", "chicken", player(f"audio/{files['chicken music']}")]] + [[f"{rank[w]:,}", w, player(f"audio/{files[f'{w} music']}")] for w in rank.index if f"{w} music" in files.index], numeric=("Rank",))
-    p.note(f"I ranked the words by the taggers' scores and by CLAP, a model that represents sounds and words in the same space. Ranks 9 to 20 are {', '.join(like.index[8:20])}.")
-    p.para(f"The nearest is {like.index[0]}. The top of the list reads like a village fair somewhere in central Europe. Rooster comes {nth(rank['rooster'])} and duck {nth(rank['duck'])}.")
 
-    p.h2("Continuations of recorded chickens", "recorded")
-    p.para("I can also ask MusicGen-large to carry on from a recording. I played it three seconds of real animals and let it write the next seven.")
-    p.fig("Hen calls", "hens")
-    p.diagram(D["hens"])
-    p.note("I to K are clucks, short bursts that come a few to the second.")
-    chart, _ = f.going()
-    p.fig("Chickens in the model's continuations of animals and of music", "going")
-    p.chart(**chart)
-    p.note("Only the seconds the model wrote are counted. Lines are 95% intervals.")
-    p.para("After a real chicken, about a third to a half of what it writes still has a chicken in it. So it can cluck if it's heard clucking, though telling it “chickens clucking” doesn't help.")
-    went = clips[clips.part == "continued"]
-    names = {r["file"].removeprefix("fsd_").removesuffix(".wav"): r for r in recordings if r["file"].startswith("fsd_")}
-    p.fig("Recorded chickens continued with no prompt and with “chickens clucking”", "clucks")
-    p.table(["Recording", "No prompt", "“chickens clucking”"], [
-        [f"[{names[i]['what']}]({names[i]['source_page']}), {names[i]['performer']}, {names[i]['licence']}", *(player(f"audio/{went.file[(went.recording == i) & (went.prompt == q)].iloc[0]}") for q in ("", "chickens clucking"))]
-        for i in went.recording.unique()])
-    p.note("The first three seconds are the recording.")
-    chart, _, _ = f.heard_by_block()
-    p.para("At each step MusicGen-large keeps a list of numbers for the music so far, called the [residual stream](model.html#block). I trained a simple classifier on those numbers to tell chickens from other animals, then tried it on recordings from other collections.")
-    p.fig("Chickens told from other animals by a classifier on the residual stream", "probe")
-    p.chart(**chart)
-    p.note("Trained on AudioSet and tested on ESC-50 and FSD50K. The score, AUC, is how often a chicken is ranked above another animal. The dashed lines are the same task from a few measurements of the audio alone, and from the taggers, which were taught the sound.")
-    p.para("What it takes to tell a chicken is in there. The classifier gets better over the first twenty blocks, well past what I get from the audio measurements alone.")
+    p.para(both(
+        "If we're anything alike you've probably thought to yourself, “what does chicken music sound like?”. Philippe Katerine has one answer in [“Poulet n° 728120”](https://vimeo.com/29097366), which follows a single chicken from the farm to his plate. I don't mean chickens the cute and delightful 2 legged non-flying avians, I mean chicken the human cultural concept represented in abstract high dimensional "
+        "[residual streams](model.html#block) in transformer based music models.",
+        "Si vous êtes un peu comme moi, vous vous êtes sûrement déjà demandé : « au fond, ça ressemble à quoi, de la musique de poulet ? ». Philippe Katerine a déjà une réponse, [« Poulet n° 728120 »](https://vimeo.com/29097366), qui suit un poulet bien précis de la ferme à l'assiette. Mais je ne parle ni de celui-là, ni de la poule, ce délicieux petit bipède à plumes qui a renoncé à voler. Je parle du poulet, concept culturel humain représenté dans les "
+        "[flux résiduels](model.html#block) abstraits et de haute dimension de modèles de musique à base de transformers."))
+    p.para(both(
+        "Today we study [MusicGen-large](model.html) and [Stable Audio 3 Medium](model.html#second) (trained on SFX as well as music). I spent ~8 GPU hours on this project and ~0.8 million Claude output tokens developing the methodology "
+        "([probes](results.html#recorded), [steering](results.html#steer), [prompt swaps](results.html#enter), you name it).",
+        "Au programme aujourd'hui : [MusicGen-large](model.html) et [Stable Audio 3 Medium](model.html#second) (entraîné sur des bruitages en plus de la musique). J'ai dépensé ~8 heures de GPU sur ce projet et ~0,8 million de tokens de sortie de Claude pour mettre au point la méthode "
+        "([sondes](results.html#recorded), [pilotage](results.html#steer), [échanges de prompts](results.html#enter), la totale)."))
 
-    p.h2("Names and sounds of animals and instruments", "meet")
-    p.para("So the word does something in the model, and so does the sound. I wanted to see if it knows they go together. For each of fourteen animals I measured what its name in the prompt adds to the residual stream, and used the direction of that change to pick out "
-           "recordings of the same animal. I'd expect a music model to know instruments both ways, so I tried nineteen of them too.")
-    chart, _, _ = f.met()
-    p.fig("Recordings picked out by the direction of their own name, in MusicGen-large", "met")
-    p.chart(**chart)
-    p.note("Lines are the mean AUC over the animals and over the instruments, where 0.5 is chance. The shaded bands hold 95% of the means I got when I shuffled the names.")
-    first, second = f.named(), f.named(RUNS["s_second"])
-    best = lambda n: f"{(n == 1).sum()} of the {len(n)}"
-    p.para(f"From about the twelfth block on, an instrument's name helps to pick out recordings of it. On average an animal's name doesn't. Over all the blocks, chicken's name is only the {nth(first['animals']['chicken'])} best of the fourteen at picking out chickens. "
-           f"The right name is the best one for {best(first['instruments'])} instruments, and for {best(first['animals'])} animals. Guessing would get about one of each.")
+    p.lead(both("[Chicken music](results.html#asked) and [the music of other words](results.html#sound)", "[La musique de poulet](results.html#asked) et [la musique d'autres mots](results.html#sound)"))
+    p.para(both(
+        f"As far as two taggers (models trained to name sounds) can tell, [MusicGen-large's chicken music has no chicken in it]{{birds}}. It's [a small acoustic band, plucky and old-fashioned]{{wordings}}, and of {len(like):,} words, "
+        f"[the one whose music sounds most like chicken's is {like.index[0]}]{{alike}}. Through the middle of its 48 blocks, the nouns that change its residual stream most like chicken are mostly animals and food. Later on the animals thin out, and "
+        "[among the nearest are helicopter, clown, poker and soap]{nearest}.",
+        f"Pour autant que deux étiqueteurs (des modèles entraînés à nommer les sons) puissent en juger, [la musique de poulet de MusicGen-large ne contient pas de poulet]{{birds}}. C'est [un petit groupe acoustique à l'ancienne, plein de cordes et d'entrain]{{wordings}}, et sur {f'{len(like):,}'.replace(',', chr(0xa0))} mots, "
+        f"[celui dont la musique ressemble le plus à celle de « chicken » est « {like.index[0]} »]{{alike}}. Au milieu de ses 48 blocs, les noms qui modifient son flux résiduel à la manière de « chicken » sont surtout des animaux et de la nourriture. Plus loin, les animaux se raréfient, et "
+        "[parmi les plus proches on trouve hélicoptère, clown, poker et savon]{nearest}."))
+    p.lead(both("[Recorded chickens](results.html#recorded), [their name](results.html#meet) and [their sound in music](results.html#steer)",
+                "[Des poules enregistrées](results.html#recorded), [leur nom](results.html#meet) et [leur son en musique](results.html#steer)"))
+    p.para(both(
+        "The sound of a chicken is in there too. If I play MusicGen-large a real one, [it can carry on clucking]{going}. But it doesn't seem to connect that sound to the word. [It makes that connection for instruments and not for animals]{met}. When I turn up its own idea of a chicken in plain music, "
+        "[I get an alarm clock]{pushed}.",
+        "Le bruit de la poule s'y trouve aussi. Si j'en fais écouter une vraie à MusicGen-large, [il peut continuer à caqueter]{going}. Mais il ne semble pas relier ce bruit au mot. [Il fait ce lien pour les instruments, et pas pour les animaux]{met}. Quand je monte le son de sa propre idée de la poule dans de la musique ordinaire, "
+        "[j'obtiens un réveille-matin]{pushed}."))
+    p.lead(both("[Stable Audio 3 Medium](results.html#second) and [chickencore](results.html#core)", "[Stable Audio 3 Medium](results.html#second) et [le chickencore](results.html#core)"))
+    p.para(both(
+        "Stable Audio 3 Medium is a newer model that was trained on sound effects as well as music. [It clucks and crows when asked to]{models}, [it does connect the word to the sound]{met_second}, and [I can ask it for chicken drill]{models_clips}. "
+        "In MusicGen-large [chickencore is disco]{cored}, and in Stable Audio 3 Medium [it's heavy metal]{cored_second}, which you can hear in {core_second}.",
+        "Stable Audio 3 Medium est un modèle plus récent, entraîné sur des bruitages en plus de la musique. [Il caquète et pousse des cocoricos quand on le lui demande]{models}, [il fait bien le lien entre le mot et le bruit]{met_second}, et [je peux lui commander de la drill au poulet]{models_clips}. "
+        "Dans MusicGen-large, [le chickencore, c'est du disco]{cored}, et dans Stable Audio 3 Medium, [c'est du heavy metal]{cored_second}, à écouter dans la {core_second}."))
 
-    p.h2("Prompt swaps by block", "enter")
-    p.para("Each of MusicGen-large's 48 blocks reads the prompt through cross-attention. To see which blocks matter, I asked for “duck music” and let a few blocks read “chicken music” instead. I measured how far the clips went from duck's music towards chicken's. I did the same starting from kitchen and "
-           "from cow, and going from piano to guitar.")
-    swaps = {"chicken music": "Duck to chicken", "kitchen music > chicken music": "Kitchen to chicken", "cow music > chicken music": "Cow to chicken", "guitar music": "Piano to guitar"}
-    six = pd.concat([f.entered(RUNS[r], RUNS[r]) for r in ("s_enter", "s_enter_more")])
-    p.fig("Prompt swaps in six blocks at a time", "six")
-    p.chart(**f.entering(six, 6, swaps))
-    p.note("100% is where every block reads the second prompt. Lines are 95% intervals.")
-    only, but = (six[six.kind == k].set_index(["pair", "layer"]).share for k in ("only", "but"))
-    one = f.entered(RUNS["s_enter_single"], RUNS["s_enter_single"])
-    most = one[one.kind == "only"].share.max()
-    p.para(f"From duck, blocks 18 to 23 are enough to get chicken's music, and from kitchen they get {only['kitchen music > chicken music', 18]:.0%} of the way. From cow they don't, and blocks 12 to 17 get furthest instead. No stretch gets far from piano towards guitar. So the word mostly comes in around the middle of the model, but "
-           f"where depends on what it replaces. I also tried blocks 15 to 26 one at a time, and none got more than {most:.0%} of the way alone.")
-    p.para(f"The other blocks can partly make up for those six. When only blocks 18 to 23 still read “duck music” and all the others read “chicken music”, I get {but['chicken music', 18]:.0%} of the way.")
+    p.lead(both("Safety and exploration as reasons to look inside a model", "Sécurité et exploration, deux raisons de regarder à l'intérieur d'un modèle"))
+    p.para(both(
+        "The broad motivation (beyond the obvious whimsy of chicken music) is to explore representations in music to understand what models are learning from input data as a function of their architecture, training parameters, etc. The high level question here is, "
+        "“what kind of [model of the world](https://arxiv.org/abs/2210.13382) is this model representing given its architecture, hyperparameters, training data, learning rate, etc”. "
+        "I suppose the objective is one of safety (do we know that the model is learning what we want it to learn) and of exploration (has it learnt something that we haven't).",
+        "La motivation générale (au-delà du plaisir évident d'écrire « musique de poulet ») est d'explorer les représentations en musique pour comprendre ce que les modèles apprennent de leurs données d'entrée, en fonction de leur architecture, de leurs paramètres d'entraînement, etc. La question de fond est : "
+        "« quel genre de [modèle du monde](https://arxiv.org/abs/2210.13382) ce modèle représente-t-il, étant donné son architecture, ses hyperparamètres, ses données d'entraînement, son taux d'apprentissage, etc. ? ». "
+        "Je suppose que l'objectif relève de la sécurité (sait-on si le modèle apprend ce qu'on veut qu'il apprenne ?) et de l'exploration (a-t-il appris quelque chose que nous ignorons ?)."))
+    p.para(both(
+        "For safety, is this model learning basic heuristics and doing high level pattern recognition? Good outputs don't tell us. LLMs seem to do arithmetic mostly with [a bag of heuristics](https://arxiv.org/abs/2410.21272) rather than a general algorithm, "
+        "and a transformer that predicted simulated planetary orbits almost perfectly [didn't follow Newton's law of gravity when fine-tuned to predict the forces](https://arxiv.org/abs/2507.06952).",
+        "Côté sécurité, ce modèle apprend-il des heuristiques de base, en faisant de la reconnaissance de motifs de haut niveau ? De bonnes réponses ne nous le disent pas. Les LLM semblent faire de l'arithmétique surtout avec [un sac d'heuristiques](https://arxiv.org/abs/2410.21272) plutôt qu'avec un algorithme général, "
+        "et un transformer qui prédisait presque parfaitement des orbites planétaires simulées [n'a pas suivi la loi de la gravitation de Newton une fois affiné pour prédire les forces](https://arxiv.org/abs/2507.06952)."))
+    p.para(both(
+        "For exploration, has it perhaps grasped some rule or abstraction that we so far have not? If LLMs are solving superhuman level problems in math, it's plausible they might have a really good representation of that math internally, and that could be useful for understanding the math. "
+        "This has worked for models trained on a single game or problem - [four chess grandmasters got better at positions that show concepts taken from AlphaZero](https://arxiv.org/abs/2310.16410), and "
+        "[a new algorithm for a known combinatorial map](https://arxiv.org/abs/2605.30482) was worked out from a one-layer transformer and then proved. I haven't found an example from an LLM yet.",
+        "Côté exploration, a-t-il peut-être saisi une règle ou une abstraction qui nous échappe encore ? Si des LLM résolvent des problèmes de maths d'un niveau surhumain, il est plausible qu'ils aient en interne une très bonne représentation de ces maths, et elle pourrait nous aider à les comprendre. "
+        "Cela a marché pour des modèles entraînés sur un seul jeu ou un seul problème - [quatre grands maîtres d'échecs ont progressé sur des positions illustrant des concepts tirés d'AlphaZero](https://arxiv.org/abs/2310.16410), et "
+        "[un nouvel algorithme pour une bijection combinatoire connue](https://arxiv.org/abs/2605.30482) a été déduit d'un transformer à une couche, puis démontré. Je n'ai pas encore trouvé d'exemple venant d'un LLM."))
+    p.para(both(
+        "The obvious counter argument here is that prompting has shown itself to be an extremely versatile and engineerable way of interacting with these models to get highly functional outputs (like those proofs). [A benchmark on LLMs](https://arxiv.org/abs/2501.17148) "
+        "found that prompting steers them better than anything else it tried, but that [differences of means](model.html#steering), which I use here, are best for detecting a concept inside the model.",
+        "L'objection évidente est que le prompting s'est révélé une manière extrêmement souple et maîtrisable d'interagir avec ces modèles pour en tirer des résultats très fonctionnels (comme ces démonstrations). [Un benchmark sur des LLM](https://arxiv.org/abs/2501.17148) "
+        "a montré que le prompting les pilote mieux que tout ce qu'il a essayé d'autre, mais que [les différences de moyennes](model.html#steering), que j'utilise ici, sont ce qu'il y a de mieux pour détecter un concept à l'intérieur du modèle."))
+    p.para(both(
+        "Back to music, both kinds of concept have been found in MusicGen - ones we have names for, like [chords and tempo](https://arxiv.org/abs/2410.00872), and [ones with no clear counterpart in music theory](https://arxiv.org/abs/2505.18186). Chicken is useful because everyone knows what one sounds like, "
+        "so I can check what the model's concept leaves out. MusicGen-large doesn't seem to have one concept that covers both the word and the sound, though for instruments it may. I can't say what made it that way, as I didn't train anything, and Stable Audio 3 Medium differs from it in both architecture and training data.",
+        "Pour en revenir à la musique, les deux sortes de concepts ont été trouvées dans MusicGen - ceux qui ont déjà un nom, comme [les accords et le tempo](https://arxiv.org/abs/2410.00872), et [ceux qui n'ont pas d'équivalent clair en théorie musicale](https://arxiv.org/abs/2505.18186). Le poulet a ceci de pratique que tout le monde sait quel bruit fait une poule, "
+        "et je peux donc vérifier ce qui manque au concept du modèle. MusicGen-large ne semble pas avoir un concept unique qui couvre à la fois le mot et le bruit, alors que pour les instruments, c'est possible. Je ne peux pas dire d'où cela vient, puisque je n'ai rien entraîné et que Stable Audio 3 Medium en diffère à la fois par son architecture et par ses données d'entraînement."))
 
-    p.h2("Nouns nearest to chicken in MusicGen-large", "near")
-    p.para("I didn't pick the words for this one. I took the 5,000 most common English nouns and tried six wordings for each over the same music. I wanted to see which nouns change the residual stream in much the same way as chicken.")
-    chart, large = f.kinds()
-    p.fig("Kinds of noun among chicken's twenty nearest, by block", "kinds")
-    p.chart(**chart)
-    p.note(f"Kinds are WordNet's. Of all 5,000 nouns, {large['animal']:.0%} are animals and {large['food or plant']:.0%} food or plants.")
-    p.fig("Nouns nearest to chicken in T5 and after six of the blocks", "nearest")
-    p.table(["Where", "Nearest first"], f.near())
-    p.para("T5, the language model that reads the prompt for MusicGen-large, already puts chicken among birds and meat. It stays there for the first thirty blocks of MusicGen-large. After that the animals thin out, and it sits with helicopters, clowns, poker and soap. My guess is that by then the "
-           "model cares about what to play, and chicken is filed under things that are a bit silly.")
-
-    p.h2("Chicken shops and UK genres", "shops")
-    p.para("I also chose some groups of my own, before looking at any of this. One was chicken shops, which in London go with grime and drill, from [Junior Spesh](https://replay.bfi.org.uk/video/47d270d9-36bf-5ae4-a45e-9723b3607aaa) to "
-           "[Chicken Shop Date](https://www.dazeddigital.com/music/article/34611/1/fried-chicken-and-flirting-with-the-uks-biggest-grime-mcs). That association has also been "
-           "[used against Black Londoners](https://www.dazeddigital.com/politics/article/45633/1/uk-government-launches-bizarre-anti-knife-crime-chicken-box-campaign-morleys), so I compared chicken shops with three other kinds of shop. I'm only interested here in what MusicGen-large picked up.")
-    chart, _ = f.shops()
-    p.fig("Nearness of four kinds of shop to five genres", "shops")
-    p.chart(**chart)
-    p.note("Each number is the share of 5,000 nouns that are further from the genre than the shop is, averaged over the blocks.")
-    p.para("Chicken shops are fairly close to UK drill, but so are fish and chip shops, and kebab shops are closer. Coffee shops are mostly the furthest. It looks like something about takeaways, and nothing about chicken.")
-
-    p.h2("Steering plain music with animals", "steer")
-    p.para("To hear what MusicGen-large's own idea of a chicken sounds like, I added directions to the residual stream while it played “music”. Some come from a word and some from recordings of an animal, and one is random.")
-    chart, _ = f.pushed()
-    p.fig("Sounds the taggers hear after steering", "pushed")
-    p.chart(**chart)
-    p.note("Strength 1 is how far one piece of music is from the average piece. For the first three sounds a clip counts where both taggers hear it. Music is the taggers' mean probability.")
-    show = [("sound", "chicken", 28, 1.0, "Recorded chicken, block 28, strength 1"), ("sound", "chicken", 28, 2.0, "Recorded chicken, block 28, strength 2"), ("sound", "crow", 20, 4.0, "Recorded crow, block 20, strength 4"),
-            ("word", "chicken", 20, 2.0, "The word chicken, block 20, strength 2"), ("random", "", 20, 4.0, "A random direction, block 20, strength 4")]
-    p.fig("“music” with and without steering", "pushes")
-    p.table(["Direction added", "Three clips"], [["None", f.clip("grid", prompt="music")]] + [[name, f.clip("steered", kind=k, word=w, layer=b, strength=s)] for k, w, b, s, name in show])
-    p.para("The direction from recorded crows gives something the taggers hear as a crow, while the one from recorded chickens gives alarm clocks and beeps. I think that makes sense because to MusicGen-large a cluck may just be a short, close, pitched blip. The direction from the word alone does very little.")
-
-    p.h2("Chickencore", "core")
-    p.para("Genres get named by putting -core on the end of something, from hardcore and metalcore to digicore and [Farmcore](https://www.shazam.com/en-gb/song/1864928449/farmcore/music-video). I couldn't find a chickencore, so I asked for one. I put -core on 36 words, some of "
-           "them real genres, and also -wave, as in chillwave, to see if the ending matters.")
-    p.fig("Words with -core and -wave endings", "core")
-    p.table(["Word", "Plain", "-core", "Hyphen and core", "-wave"], [[w, *(f.clip("core", word=w, suffix=x, seed=0) for x in ("", "core", "-core", "wave"))] for w in ("chicken", "clown", "farm", "duck", "digi", "metal", "night", "hard")])
-    p.note("The first clip for each word and ending. They all used the same random numbers.")
-    p.fig("Sounds that -core and -wave add to chicken's music or take away", "cored")
-    p.chart(**f.cored())
-    p.note("The kinds of music whose scores change most between chicken and chickencore, with techno, heavy metal and disco.")
-    p.para("Chickencore is disco. It gets drums, funk and a dance beat, loses the organ, and keeps little of what made it chicken. The score for heavy metal hardly changes. Chickenwave comes out much like chickencore, so I think MusicGen-large mostly hears that this is meant to be a modern genre. "
-           "It does play metal for metalcore and trance for nightcore.")
-
-    p.h2("Neurons nearest to chicken", "neurons")
-    reads, score = scores()
-    owned = table("s_neurons", "owned")
-    count = owned.high + owned.low
-    mine, none = int(count[owned.word == "chicken"].iloc[0]), float((count == 0).mean())
-    p.para("Nick Cammarata's [Neural Networks Are Already Clean](https://already-clean.goodfire.com/essay.md) argues that single neurons mean more than they get credit for, if the whole range of each is read. So I looked for a chicken neuron among all 393,216.")
-    p.para(f"I found {'no neurons' if not mine else 'one neuron' if mine == 1 else f'{mine} neurons'} with chicken among their top 25 or bottom 25 nouns in every wording. That isn't odd here, as {none:.0%} of the 5,000 nouns have none.")
-    p.para("I took the 24 neurons closest to the word chicken, the 24 closest to the recordings of chickens and 24 at random. I asked a model that knew nothing of the project to describe what each neuron responds to across its whole range. I then tested each description on pairs of words and pairs of clips it hadn't seen.")
-    p.fig("Blind descriptions of neurons tested on unseen pairs", "reads")
-    p.table(["Neurons", "Words, own neuron", "Words, another neuron", "Clips, own neuron", "Clips, another neuron"],
-            [[name, *(f"{score.loc[by, c]:.0%}" for c in ("words", "other_words", "clips", "other_clips"))] for by, name in (("word", "Closest to the word"), ("sound", "Closest to the recordings"), ("random", "At random"))],
-            numeric=("Words, own neuron", "Words, another neuron", "Clips, own neuron", "Clips, another neuron"))
-    p.note("How often the description picks the word or clip that activates the neuron more, for the neuron it describes and for another. Chance is 50%.")
-    p.para("The neurons closest to the recordings look like one family. For clips, a description of one works about as well for another. The model calls them “fowl and dog calls”, “chicken clucking” or “theremin”. For the neurons closest to the word it mostly says “no clear pattern”, about as often as for the random "
-           "ones. See [the full lists on page 2](neurons.html).")
-
-    p.h2("Chicken music that people made", "people")
-    p.para("Composers have been imitating hens for a few hundred years. I played MusicGen-large some of those pieces and a folk song with real chickens in it, and let it go on for ten seconds.")
-    played = table("s_play", "played").set_index("name")
-    about = {r["extract"].removesuffix("_extract.wav"): r for r in recordings}
-    p.fig("Hen imitations and real chickens, continued by MusicGen-large", "played")
-    p.table(["Recording", "Five seconds of it, then ten of the model's", "Chicken-like, inside the model"], [
-        [f"[{about[n]['title'] or about[n]['what']}]({about[n]['source_page']}), {about[n]['performer']}{', ' + str(about[n]['year']) if about[n]['year'] else ''}. [{about[n]['licence'].split(' (')[0]}]({about[n]['licence_url']})",
-         player(f"audio/played/{n}-0.mp3"), f"{played.place[n]:.0%}"] for n in SONGS], numeric=("Chicken-like, inside the model",))
-    others = ("rameau_la_poule_meyer", "haydn_83_mvt1_heiller")
-    p.note("The last column is the share of MusicGen-large's ordinary clips that score lower along the direction I got from recorded chickens. I scored two more whose licences don't let me play them here: "
-           + ", ".join(f"[{about[n]['title']}]({about[n]['source_page']}) at {played.place[n]:.0%}" for n in others) + ".")
-    p.para("Real chickens come out near the top. Mussorgsky's chicks and Saint-Saëns' hens are close behind. Rameau's hen is less so, and the passage I played of Haydn's, which only gets its name from one theme, is no more chicken-like than any other music.")
-
-    p.h2("Stable Audio 3 Medium, a second model", "second")
-    p.para("MusicGen-large learnt from music with the vocals taken out, so it may hardly have heard a chicken. Stable Audio 3 Medium came out in May 2026. It works [differently from MusicGen-large](model.html#second), starting with noise and cleaning it up. It was also trained partly on Freesound, whose "
-           "[list of recordings](https://info.stability.ai/attributions) has several hundred with a chicken word in the title or the name of whoever made them.")
-    p.fig("Chickens heard in clips from both models", "models")
-    chart, _ = f.both_models()
-    p.chart(**chart)
-    p.note("Lines are 95% intervals.")
-    p.para("It clucks and crows when asked to. It also puts chickens into music for some prompts, though “chicken music” on its own gets none here either.")
-    p.fig("Clips from Stable Audio 3 Medium", "models_clips")
-    p.table(["Prompt", "First three", "First three with a chicken"], [[f"“{q}”", f.clip("second", prompt=q), f.clip("heard", prompt=q) if ((clips.part == "heard") & (clips.prompt == q)).any() else ""]
-            for q in ("chicken music", "chicken music, UK drill beat", "banjo chicken chase music", "funky chicken music", "rooster music", "chickens clucking")])
-    p.note("Powered by Stability AI.")
-    p.fig("Words with -core and -wave endings, from Stable Audio 3 Medium", "core_second")
-    p.table(["Word", "Plain", "-core", "Hyphen and core", "-wave"], [[w, *(f.clip("core_second", word=w, suffix=x, seed=0) for x in ("", "core", "-core", "wave"))] for w in ("chicken", "clown", "farm", "duck", "digi", "metal", "night", "hard")])
-    p.note("The first clip for each word and ending.")
-    p.fig("Sounds that -core and -wave add to chicken's music or take away, in Stable Audio 3 Medium", "cored_second")
-    p.chart(**f.cored(second=True))
-    p.note("The kinds of music whose scores change most between chicken and chickencore, with techno, disco, reggae, funny music and hip hop.")
-    p.para("Here chickencore is heavy metal, chicken-core is closer to funny music and reggae, and chickenwave to hip hop and electronic music. For chicken at least, this model seems to hear what the ending is for.")
-    p.para("I then tried the same test of names and sounds. I used the direction I got from each animal's or instrument's name to try to pick out recordings of it.")
-    chart, _, _ = f.met(RUNS["s_second"], 23, 0.82)
-    p.fig("Recordings picked out by the direction of their own name, in Stable Audio 3 Medium", "met_second")
-    p.chart(**chart)
-    p.note("Lines are the mean AUC over the animals and over the instruments. The bands hold 95% of the means I got by shuffling the names. This model has 24 blocks, and I took the measurements on clips that were half noise.")
-    p.para(f"In the first half of Stable Audio 3 Medium the animals' names pick out their recordings too, though less well than the instruments' do. Over all the blocks, chicken's is the {'best' if second['animals']['chicken'] == 1 else nth(second['animals']['chicken']) + ' best'} of the fourteen at picking out chickens. That fits with the idea that having "
-           "heard chickens, the model knows what the word is for. The two models differ in more than what they heard, though, so I can't say for sure that's why I get different results.")
-
-    rest, p.parts = p.parts[at:], p.parts[:at]
-    p.para("I wanted to know what “chicken” means inside a music model, and what it sounds like. The model is MusicGen-large, and all the clips here are its own unless they say otherwise.")
-    p.para(f"As far as two sound taggers can tell, [chicken music has no chicken in it]{{birds}}. It's [a small acoustic band, plucky and old-fashioned]{{wordings}}, and of {len(like):,} words, [the one whose music sounds most like chicken's is {like.index[0]}]{{alike}}.")
-    p.para("The sound of a chicken is in there too. If I play MusicGen-large a real one, [it can carry on clucking]{going}. But it doesn't seem to connect that sound to the word. [It makes that connection for instruments and not for animals]{met}. When I turn up its own idea of a chicken in plain music, "
-           "[I get an alarm clock]{pushed}.")
-    p.para("Stable Audio 3 Medium is a newer model that was trained on sound effects as well as music. [It does connect the word to the sound]{met_second}, and [I can ask it for chicken drill]{models_clips}. In MusicGen-large [chickencore is disco]{cored}, and in Stable Audio 3 Medium [it's heavy metal]{cored_second}.")
-    p.parts += rest
-    p.write(path)
+    p.h2(both("Site map", "Plan du site"), "site-map")
+    p.table(["Page", both("Title", "Titre"), "Sections"], [[n, f"[{WRITTEN[n].title}]({file})", " | ".join(f"[{text}]({file}#{anchor})" for anchor, text in WRITTEN[n].sections)] for n, (file, _) in PAGES.items() if n in WRITTEN])
+    p.h2(both("Selected clips and figures", "Choix d'extraits et de figures"), "figures")
+    p.para(both("See full results on linked pages.", "Les résultats complets sont sur les pages liées, en anglais. Les prompts et les noms communs restent en anglais, la langue dans laquelle les modèles les ont lus."))
+    for key in SHOWN:
+        p.lift(key)
+    p.write(out, french=True)

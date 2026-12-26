@@ -7,13 +7,16 @@ import pandas as pd
 
 from chicken.alike import alike, logit
 from chicken.words import GROUPS
-from view.page import COLOUR, GREY, player
+from view.page import COLOUR, GREY, both, player
 from view.runs import RUNS, array, listing, table
 
 TAGGERS = {"ast": "AST", "panns": "PANNs CNN14"}
 CHICKEN = ("Chicken, rooster", "Cluck", "Crowing, cock-a-doodle-doo")
 LEVELS = {"codec": "Alone, after the codec", "+10 dB": "10 dB louder than the music", "+0 dB": "As loud as the music", "-10 dB": "10 dB quieter", "-20 dB": "20 dB quieter"}
 FALSE_ALARM = 0.01
+SOUNDS = {"Bass guitar": "Guitare basse", "Plucked string instrument": "Instrument à cordes pincées", "Bowed string instrument": "Instrument à cordes frottées", "Double bass": "Contrebasse", "Cello": "Violoncelle", "Saxophone": "Saxophone",
+          "Electronic tuner": "Accordeur électronique", "Musical instrument": "Instrument de musique", "Orchestra": "Orchestre", "Harmonica": "Harmonica", "Boing": "Boing", "Gargling": "Gargarisme", "Fireworks": "Feu d'artifice", "Scratch": "Grattement",
+          "Scratching (performance technique)": "Scratch (technique de DJ)", "Rapping": "Rap", "Hip hop music": "Hip-hop", "Dubstep": "Dubstep"}  # the taggers' classes in French, those of the index's chart
 
 
 def interval(k, n, z=1.96):
@@ -80,14 +83,15 @@ def wordings(word="chicken", top=12):
     mean, same = z.mean(0), (np.sign(z) == np.sign(z.mean(0))).all(0)
     order = [i for i in np.argsort(-mean) if same[i]]
     kept = [i for i in order if mean[i] > 0][:top] + [i for i in order if mean[i] < 0][-top // 2 :]
-    points = [dict(label=labels[i], wording=t, move=float(z[t, i])) for i in kept for t in range(6)]
-    means = [dict(label=labels[i], move=float(mean[i])) for i in kept]
-    y = {"field": "label", "type": "nominal", "sort": [labels[i] for i in kept], "title": None}
-    x = {"field": "move", "type": "quantitative", "title": "Change in the class's log odds"}
+    name = {i: both(labels[i], SOUNDS[labels[i]]) for i in kept}
+    points = [dict(label=name[i], wording=t, move=float(z[t, i])) for i in kept for t in range(6)]
+    means = [dict(label=name[i], move=float(mean[i])) for i in kept]
+    y = {"field": "label", "type": "nominal", "sort": list(name.values()), "title": None}
+    x = {"field": "move", "type": "quantitative", "title": both("Change in the class's log odds", "Variation de la log-cote de la classe")}
     return dict(width=420, height={"step": 18}, layer=[
         {"data": {"values": [{"zero": 0}]}, "mark": {"type": "rule", "color": GREY, "strokeDash": [5, 4]}, "encoding": {"x": {"field": "zero", "type": "quantitative"}}},
         {"data": {"values": points}, "mark": {"type": "point", "filled": True, "size": 22, "color": GREY, "opacity": 0.6}, "encoding": {"x": x, "y": y}},
-        {"data": {"values": means}, "mark": {"type": "tick", "thickness": 3, "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y, "tooltip": [{"field": "label"}, {"field": "move", "format": ".2f"}]}}])
+        {"data": {"values": means}, "mark": {"type": "tick", "thickness": 3, "color": COLOUR["chicken"]}, "encoding": {"x": x, "y": y, "tooltip": [{"field": "label", "title": both("Sound", "Son")}, {"field": "move", "title": both("Change", "Variation"), "format": ".2f"}]}}])
 
 
 def likenesses():
@@ -113,19 +117,20 @@ def going():
 def met(run=None, last=47, top=0.68):
     """By block, how well a thing's word tells its own recordings from the others', for animals and for instruments, and what a shuffle of the names gives."""
     lines, bands, rng = [], [], np.random.default_rng(0)
-    for name, thing in (("Animals", "chicken"), ("Instruments", "guitar")):
+    for name, thing in ((both("Animals", "Animaux"), "chicken"), ("Instruments", "guitar")):
         w = table("s_meet", f"{thing}/words", run)
         for layer, g in w.groupby("layer"):
             m = g.pivot(index="word", columns="sound", values="auc").to_numpy()
             chance = [m[np.arange(len(m)), rng.permutation(len(m))].mean() for _ in range(4000)]
             lines.append(dict(things=f"{name} ({len(m)})", layer=layer, auc=float(np.diag(m).mean())))
             bands.append(dict(things=f"{name} ({len(m)})", layer=layer, low=float(np.quantile(chance, 0.025)), high=float(np.quantile(chance, 0.975))))
-    x = {"field": "layer", "type": "quantitative", "title": "Block", "scale": {"domain": [0, last]}}
-    y = lambda f: {"field": f, "type": "quantitative", "title": "AUC of a word on its own thing's recordings", "scale": {"domain": [0.42, top]}}
+    block = both("Block", "Bloc")
+    x = {"field": "layer", "type": "quantitative", "title": block, "scale": {"domain": [0, last]}}
+    y = lambda f: {"field": f, "type": "quantitative", "title": both("AUC of a word on its own thing's recordings", "AUC d'un mot sur ses propres enregistrements"), "scale": {"domain": [0.42, top]}}
     colour = {"field": "things", "type": "nominal", "title": None, "scale": {"range": [COLOUR["chicken"], COLOUR["duck"]]}}
     return dict(width=520, height=260, layer=[
         {"data": {"values": bands}, "mark": {"type": "area", "opacity": 0.18}, "encoding": {"x": x, "y": y("low"), "y2": {"field": "high"}, "color": colour}},
-        {"data": {"values": lines}, "mark": {"type": "line", "point": True}, "encoding": {"x": x, "y": y("auc"), "color": colour, "tooltip": [{"field": "things"}, {"field": "layer", "title": "Block"}, {"field": "auc", "format": ".3f"}]}}]), pd.DataFrame(lines), pd.DataFrame(bands)
+        {"data": {"values": lines}, "mark": {"type": "line", "point": True}, "encoding": {"x": x, "y": y("auc"), "color": colour, "tooltip": [{"field": "things", "title": both("Kind", "Genre")}, {"field": "layer", "title": block}, {"field": "auc", "title": "AUC", "format": ".3f"}]}}]), pd.DataFrame(lines), pd.DataFrame(bands)
 
 
 def near(blocks=(4, 12, 20, 28, 36, 44), top=10):
@@ -133,7 +138,7 @@ def near(blocks=(4, 12, 20, 28, 36, 44), top=10):
     n = table("s_neighbours", "near")
     n = n[(n.word == "chicken") & (n.stratum == "noun")].sort_values("rank")
     row = lambda q: ", ".join(q.near.head(top))
-    return [["T5, before the decoder", row(n[n.site == "t5"])]] + [[f"Block {b}", row(n[(n.site == "stream") & (n.layer == b)])] for b in blocks]
+    return [[both("T5, before the decoder", "T5, avant le décodeur"), row(n[n.site == "t5"])]] + [[f"{both('Block', 'Bloc')} {b}", row(n[(n.site == "stream") & (n.layer == b)])] for b in blocks]
 
 
 def kinds(top=20):
@@ -287,13 +292,13 @@ def both_models():
             mine = clips[clips.prompt == p]
             k = int(np.all([mine[t] > bar[t] for t in TAGGERS], 0).sum())
             low, high = interval(k, len(mine))
-            rows.append(dict(prompt=f"“{p}”", model=name, share=k / len(mine), low=low, high=high, count=f"{k} of {len(mine)}"))
+            rows.append(dict(prompt=f"“{p}”", model=name, share=k / len(mine), low=low, high=high, count=both(f"{k} of {len(mine)}", f"{k} sur {len(mine)}")))
     y, offset = {"field": "prompt", "type": "nominal", "sort": [f"“{p}”" for p in shown], "title": None}, {"field": "model", "type": "nominal"}
-    x = lambda f: {"field": f, "type": "quantitative", "scale": {"domain": [0, 1]}, "axis": {"format": "%"}, "title": "Share of clips both taggers hear a chicken in"}
-    colour = {"field": "model", "type": "nominal", "title": "Model", "scale": {"range": ["#f58518", "#54a24b"]}}
+    x = lambda f: {"field": f, "type": "quantitative", "scale": {"domain": [0, 1]}, "axis": {"format": "%"}, "title": both("Share of clips both taggers hear a chicken in", "Part des extraits où les deux étiqueteurs entendent une poule")}
+    colour = {"field": "model", "type": "nominal", "title": both("Model", "Modèle"), "scale": {"range": ["#f58518", "#54a24b"]}}
     return dict(width=360, height={"step": 11}, data={"values": rows}, layer=[
         {"mark": {"type": "rule", "opacity": 0.6}, "encoding": {"y": y, "yOffset": offset, "x": x("low"), "x2": {"field": "high"}, "color": colour}},
-        {"mark": {"type": "point", "filled": True, "size": 45, "opacity": 1}, "encoding": {"y": y, "yOffset": offset, "x": x("share"), "color": colour, "tooltip": [{"field": "prompt"}, {"field": "model"}, {"field": "count"}]}}]), pd.DataFrame(rows)
+        {"mark": {"type": "point", "filled": True, "size": 45, "opacity": 1}, "encoding": {"y": y, "yOffset": offset, "x": x("share"), "color": colour, "tooltip": [{"field": "prompt", "title": "Prompt"}, {"field": "model", "title": both("Model", "Modèle")}, {"field": "count", "title": both("Clips", "Extraits")}]}}]), pd.DataFrame(rows)
 
 
 def named(run=None):

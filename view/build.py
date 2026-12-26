@@ -13,10 +13,11 @@ import soundfile
 
 from chicken import data
 from view import sources
-from view.index import SONGS, index
+from view.index import index
 from view.model import model_page
 from view.neurons import neurons_page
 from view.page import OUT
+from view.results import SONGS, results_page
 from view.runs import RUNS, table
 
 
@@ -31,9 +32,10 @@ def main():
         soundfile.write(f"{OUT}/audio/played/{name}-0.mp3", audio, rate, format="MP3")
     sources.fetch(OUT)
     recordings = json.load(open(data.fetch("recordings.json")))
-    model_page(f"{OUT}/model.html")
-    neurons_page(f"{OUT}/neurons.html")
-    index(f"{OUT}/index.html", recordings)
+    model_page(OUT)
+    neurons_page(OUT)
+    results_page(OUT, recordings)
+    index(OUT)
     if sys.argv[1:] == ["space"]:
         data.publish(OUT)
 

@@ -111,9 +111,10 @@ def results_page(out, recordings):
     p.note(f"Kinds are WordNet's. Of all 5,000 nouns, {large['animal']:.0%} are animals and {large['food or plant']:.0%} food or plants.")
     p.fig(both("Nouns nearest to chicken in T5 and after six of the blocks", "Noms communs les plus proches de « chicken » dans T5 et après six des blocs"), "nearest")
     p.table([both("Where", "Où"), both("Nearest first", "Du plus proche au moins proche")], f.near())
-    p.para(both("T5, the language model that reads the prompt for MusicGen-large, already puts chicken among birds and meat. It stays there for the first thirty blocks of MusicGen-large. After that the animals thin out, and it sits with helicopters, clowns, poker and soap. My guess is that by then the "
+    start, end = f.larder()
+    p.para(both(f"T5, the language model that reads the prompt for MusicGen-large, already puts chicken among birds and meat. Its neighbours are more mixed in MusicGen-large's first few blocks. From block {start} to block {end}, at least three quarters of its twenty nearest nouns are animals, food or plants. After that the animals thin out, and it sits with helicopters, clowns, poker and soap. My guess is that by then the "
                 "model cares about what to play, and chicken is filed under things that are a bit silly.",
-                "T5, le modèle de langue qui lit le prompt pour MusicGen-large, range déjà le poulet parmi les oiseaux et la viande. Il y reste pendant les trente premiers blocs de MusicGen-large. Ensuite les animaux se raréfient, et il se retrouve avec les hélicoptères, les clowns, le poker et le savon. "
+                f"T5, le modèle de langue qui lit le prompt pour MusicGen-large, range déjà le poulet parmi les oiseaux et la viande. Ses voisins sont plus mélangés dans les tout premiers blocs de MusicGen-large. Du bloc {start} au bloc {end}, au moins les trois quarts des vingt noms les plus proches sont des animaux, des aliments ou des plantes. Ensuite les animaux se raréfient, et il se retrouve avec les hélicoptères, les clowns, le poker et le savon. "
                 "Je suppose qu'à ce stade le modèle s'occupe de ce qu'il va jouer, et que le poulet est rangé au rayon des choses un peu ridicules."))
 
     p.h2(both("Chicken shops and UK genres", "Chicken shops et genres britanniques"), "shops")

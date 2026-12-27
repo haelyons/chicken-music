@@ -155,6 +155,14 @@ def kinds(top=20):
         "order": {"field": "kind", "sort": "ascending"}, "tooltip": [{"field": "layer", "title": "Block"}, {"field": "kind"}, {"field": "n", "title": "Nouns"}]}), at_large
 
 
+def larder(share=0.75):
+    """The longest stretch of blocks in which at least that share of chicken's nearest nouns are animals, food or plants: its first block and its last."""
+    rows = pd.DataFrame(kinds()[0]["data"]["values"])
+    enough = rows[rows.kind.isin(["animal", "food or plant"])].groupby("layer").n.sum() >= share * rows.groupby("layer").n.sum()
+    stretch = max((g for _, g in enough.groupby((~enough).cumsum())), key=sum)
+    return stretch.index[stretch].min(), stretch.index[stretch].max()
+
+
 def shops():
     """How near each shop's word is to each genre's, in T5 and in three stretches of the decoder: the share of nouns that are further from the genre."""
     p = table("s_neighbours", "pairs")

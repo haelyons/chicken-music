@@ -10,7 +10,7 @@ differ in the fold's animals alone:
 - named: as the other animals, the written name with the sound too.
 
 Then, on recordings and speakers it was not trained on, does a name pick out its own (chicken/match.py), among the fold's animals and among the others: a written name the voices; a voice
-the sounds that come after it; a written name the sounds, straight away; and a written name the sounds, by way of the model's own voice, which says the name first and is all that the
+the sounds that come after it; a written name the sounds, straight away, asked for in three ways; and a written name the sounds, by way of the model's own voice, which says the name first and is all that the
 sound is predicted from. Sounds are also tried that it was trained on, with new speakers; for the fold's animals, no text named those either.
 
 Kept in ~/out/s_teach/<run>/: learnt.parquet, a row per arm, fold, step, test, name and thing; said/, how each model says the names, and said.parquet, what a transcriber hears.
@@ -39,6 +39,7 @@ EACH, SPEAKERS, LEFT_OUT, TESTED, SOME, DRAWS = 60, 210, 10, 24, 8, 3
 WITH_SOUND = ("the sound of {a}", "{a}", "a recording of {a}")
 WITH_VOICE = ('a person saying "{w}"', "a person says {w}", "someone saying the word {w}")
 WITH_BOTH = "a person speaking, then an animal"
+STRAIGHT = {"name and sound": WITH_SOUND[0], "name, as if said, and sound": WITH_VOICE[0], "name, said, then an animal, and sound": 'a person saying "{w}", then an animal'}  # ways to ask for the sound at once
 SHARES = (0.3, 0.2, 0.5)  # of a batch: name and sound, name and voice, voice and sound
 LOOK = (0, 1000, 2000, 3000)
 
@@ -118,7 +119,7 @@ def text(model, prompts):
 def test(model, heard, fold, most, seed=0):
     """Rows of what names pick out, each among its own group of animals."""
     rng, rows = np.random.default_rng(seed), []
-    asks = {t: text(model, [named(t, w) for w in heard.names]) for t in (WITH_SOUND[0], WITH_VOICE[0])}
+    asks = {t: text(model, [named(t, w) for w in heard.names]) for t in STRAIGHT.values()}
     n, both = len(heard.names), text(model, [WITH_BOTH] * len(heard.names))
     first = lambda xs: xs[:most]
     own = {}
@@ -147,7 +148,8 @@ def test(model, heard, fold, most, seed=0):
             note("name and voice", w, model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_VOICE[0]]).mean(1))
         for known, which in ((False, ""), (True, ", trained on")):
             for c in first(heard.sounds[known][w]):
-                note(f"name and sound{which}", w, model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_SOUND[0]]).mean(1))
+                for name, t in STRAIGHT.items():
+                    note(f"{name}{which}", w, model.likely(c[None].expand(n, -1, -1).cuda(), asks[t]).mean(1))
                 note(f"voice and sound{which}", w, after(real, c))
                 note(f"name, aloud, and sound{which}", w, after(own, c))
     for k, x in fits.items():

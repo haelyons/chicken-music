@@ -11,9 +11,9 @@ differ in the fold's animals alone:
 
 Then, on recordings and speakers it was not trained on, does a name pick out its own (chicken/match.py), among the fold's animals and among the others: a written name the voices; a voice
 the sounds that come after it; a written name the sounds, straight away; and a written name the sounds, by way of the model's own voice, which says the name first and is all that the
-sound is predicted from. The voice is tried on sounds it was trained on as well, with new speakers.
+sound is predicted from. Sounds are also tried that it was trained on, with new speakers; for the fold's animals, no text named those either.
 
-Kept in ~/out/s_teach/<run>/: learnt.parquet, a row per arm, fold, step, test, name and thing; said/, the last model's voices of the arm bridge.
+Kept in ~/out/s_teach/<run>/: learnt.parquet, a row per arm, fold, step, test, name and thing; said/, how each model says the names, and said.parquet, what a transcriber hears.
 
 python -m scripts.s_teach <folds, as 012> <arm> ...
 """
@@ -35,16 +35,27 @@ from scripts.s_hear import SETS
 
 NAME, FOLDS, STEPS, BATCH, RATE_OF_LEARNING, WARM, DROP = "facebook/musicgen-medium", 3, 4000, 32, 5e-5, 100, 0.1
 VOICE, SOUND = 50, 200  # frames
-EACH, SPEAKERS, LEFT_OUT, TESTED, SOME, DRAWS = 60, 210, 10, 40, 8, 4
+EACH, SPEAKERS, LEFT_OUT, TESTED, SOME, DRAWS = 60, 210, 10, 24, 8, 3
 WITH_SOUND = ("the sound of {a}", "{a}", "a recording of {a}")
 WITH_VOICE = ('a person saying "{w}"', "a person says {w}", "someone saying the word {w}")
 WITH_BOTH = "a person speaking, then an animal"
 SHARES = (0.3, 0.2, 0.5)  # of a batch: name and sound, name and voice, voice and sound
-LOOK = (0, 250, 500, 1000, 2000, 3000)
+LOOK = (0, 1000, 2000, 3000)
+VARIED, SPEEDS = 8, (0.85, 1.18)  # a recording to train on is taken this many times, each from a moment and at a speed of its own
 
 
 def named(template, w):
     return template.format(w=w, a=("an " if w[0] in "aeiou" else "a ") + w)
+
+
+def vary(rng, audio):
+    """A recording from a random moment that is not silent, faster or slower."""
+    n = SOUND // FPS * RATE
+    faster, part = rng.uniform(*SPEEDS), np.zeros(1)
+    while np.abs(part).max() < 0.1 * np.abs(audio).max():
+        at = rng.integers(max(1, len(audio) - int(n * faster) + 1))
+        part = audio[at : at + int(n * faster)]
+    return np.interp(np.arange(0, len(part) - 1, faster), np.arange(len(part)), part).astype(np.float32)
 
 
 class Heard:
@@ -54,6 +65,7 @@ class Heard:
         found, of = SETS["animals"].found()
         self.names = sorted(set(of.values()))
         self.sounds, self.voices = {True: {w: [] for w in self.names}, False: {w: [] for w in self.names}}, {True: {w: [] for w in self.names}, False: {w: [] for w in self.names}}
+        self.varied = {w: [] for w in self.names}
         rng = np.random.default_rng(0)
 
         def codes(audio, frames):
@@ -64,6 +76,8 @@ class Heard:
         for i in rng.permutation(len(found)):
             r, w = found[i], of[found[i].label]
             train = r.source == "audioset" and rng.random() < 0.7
+            if train:
+                self.varied[w].append([codes(vary(rng, r.audio), SOUND) for _ in range(VARIED)])
             if train or len(self.sounds[False][w]) < TESTED:
                 self.sounds[train][w].append(codes(r.audio, SOUND))
         for r in spoken(self.names, EACH):
@@ -87,7 +101,7 @@ def batch(rng, heard, fold, arm):
             texts.append(named(pick(WITH_VOICE), w))
             codes.append(pick(heard.voices[True][w]))
         else:
-            sound = pick(heard.sounds[True][w])
+            sound = pick(pick(heard.varied[w]))
             if kind == 0:
                 texts.append(named(pick(WITH_SOUND), w))
                 codes.append(sound)
@@ -136,21 +150,22 @@ def test(model, heard, fold, most, seed=0):
         return torch.stack(out).mean(0)
 
     real = {w: [heard.voices[False][w][i] for i in rng.permutation(len(heard.voices[False][w]))[:DRAWS]] for w in heard.names}
-    fits, thing = {k: [] for k in ("name and voice", "voice and sound", "name and sound", "name, aloud, and sound", "voice and sound, trained on")}, {"voice": [], "sound": [], "trained on": []}
+    fits, thing = {}, {}
+
+    def note(name, w, x):
+        fits.setdefault(name, []).append(x)
+        thing.setdefault(name, []).append(w)
+
     for w in heard.names:
         for c in first(heard.voices[False][w]):
-            fits["name and voice"].append(model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_VOICE[0]]).mean(1))
-            thing["voice"].append(w)
-        for c in first(heard.sounds[False][w]):
-            fits["name and sound"].append(model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_SOUND[0]]).mean(1))
-            fits["voice and sound"].append(after(real, c))
-            fits["name, aloud, and sound"].append(after(own, c))
-            thing["sound"].append(w)
-        for c in first(heard.sounds[True][w]):
-            fits["voice and sound, trained on"].append(after(real, c))
-            thing["trained on"].append(w)
+            note("name and voice", w, model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_VOICE[0]]).mean(1))
+        for known, which in ((False, ""), (True, ", trained on")):
+            for c in first(heard.sounds[known][w]):
+                note(f"name and sound{which}", w, model.likely(c[None].expand(n, -1, -1).cuda(), asks[WITH_SOUND[0]]).mean(1))
+                note(f"voice and sound{which}", w, after(real, c))
+                note(f"name, aloud, and sound{which}", w, after(own, c))
     for k, x in fits.items():
-        x, of = torch.stack(x).float().cpu().numpy(), np.array(thing[{"name and voice": "voice", "voice and sound, trained on": "trained on"}.get(k, "sound")])
+        x, of = torch.stack(x).float().cpu().numpy(), np.array(thing[k])
         for group, ws in (("fold", fold), ("others", [w for w in heard.names if w not in fold])):
             at, mine = [heard.names.index(w) for w in ws], np.isin(of, ws)
             m = match.table(x[mine][:, at], of[mine], ws)
@@ -167,7 +182,7 @@ def main():
     json.dump(dict(folds=folds), open(f"{d}/given.json", "w"))
     model.decoder.float()
     start = {k: v.detach().cpu().clone() for k, v in model.decoder.state_dict().items()}
-    rows = []
+    rows, said = [], []
 
     def note(arm, i, step, most):
         model.decoder.eval()
@@ -203,13 +218,14 @@ def main():
             own = note(arm, i, STEPS, TESTED)
             audio = {w: [model.decode(c[None].cuda())[0].float().cpu().numpy() for c in cs] for w, cs in own.items()}
             hears = Transcriber()
-            print(arm, i, "said", {w: hears(audio[w]) for w in heard.names}, flush=True)
+            said += [dict(arm=arm, fold=i, name=w, draw=s, said=t) for w in heard.names for s, t in enumerate(hears(audio[w]))]
+            pd.DataFrame(said).to_parquet(f"{d}/said.parquet")
+            print(arm, i, "said", [(x["name"], x["said"]) for x in said[-DRAWS * len(heard.names) :]], flush=True)
             del hears
-            if arm == "bridge":
-                os.makedirs(f"{d}/said", exist_ok=True)
-                for w, xs in audio.items():
-                    for s, a in enumerate(xs):
-                        soundfile.write(f"{d}/said/{i}-{w}-{s}.ogg", a / max(1.0, np.abs(a).max()), RATE)
+            os.makedirs(f"{d}/said", exist_ok=True)
+            for w, xs in audio.items():
+                for s, a in enumerate(xs):
+                    soundfile.write(f"{d}/said/{arm}-{i}-{w}-{s}.ogg", a / max(1.0, np.abs(a).max()), RATE)
             del learns
             torch.cuda.empty_cache()
 

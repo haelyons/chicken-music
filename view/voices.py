@@ -39,6 +39,22 @@ def matched_chart(t):
             {"field": "model", "title": both("Model", "Modèle")}, {"field": "kind", "title": both("Recordings", "Enregistrements")}, {"field": "own", "title": "AUC", "format": ".2f"}, {"field": "p", "title": "p", "format": ".3f"}, {"field": "n", "title": both("Number", "Nombre")}]}}])
 
 
+def told():
+    """The share of spoken names a classifier on the residual stream gets right with speakers it has not heard, by model and block."""
+    t = table("s_tell", "told")
+    return t[t.voice == "spoken"].assign(name=lambda x: x.model.map(MODELS | {"untrained": "MusicGen-medium, untrained"}))
+
+
+def told_chart(t):
+    x = {"field": "block", "type": "quantitative", "title": "Block", "scale": {"domain": [0, 47]}}
+    y = {"field": "right", "type": "quantitative", "title": "Names told right", "axis": {"format": "%"}, "scale": {"domain": [0, 1]}}
+    names = [*MODELS.values(), "MusicGen-medium, untrained"]
+    colour = {"field": "name", "type": "nominal", "title": "Model", "sort": names, "scale": {"domain": names, "range": [*PAINT["scale"]["range"], GREY]}}
+    return dict(width=520, height=240, layer=[
+        {"data": {"values": [{"guess": float(t.guess.iloc[0])}]}, "mark": {"type": "rule", "color": GREY, "strokeDash": [5, 4]}, "encoding": {"y": {"field": "guess", "type": "quantitative"}}},
+        {"data": {"values": t[["name", "block", "right"]].to_dict("records")}, "mark": {"type": "line", "point": True}, "encoding": {"x": x, "y": y, "color": colour, "tooltip": [{"field": "name", "title": "Model"}, {"field": "block", "title": "Block"}, {"field": "right", "title": "Told right", "format": ".0%"}]}}])
+
+
 def asked():
     """Of the clips asked to have a person say an animal's name: how many both taggers hear the animal in, and how many say it, by model and name."""
     clips, labels = table("s_say", "clips"), listing("s_listen", "s_say/labels", RUNS["s_say"])
@@ -132,6 +148,17 @@ def voices_page(out):
     p.para(both("AudioGen-medium and MusicGen-medium have decoders of the same design and size, and both know instruments. I think what they learnt from is the likeliest reason they differ on animals, though their text encoders and codecs differ too. AudioGen-medium may even have learnt from some of these recordings. For spoken names I get much the same as chance everywhere, though Stable Audio 3 Medium does seem to do a little better for animals' names. I think that's a likeness in sound, as its prompt for an insect goes best with voices saying “chicken” and “sheep”.",
                 "AudioGen-medium et MusicGen-medium ont des décodeurs de même conception et de même taille, et tous deux connaissent les instruments. Je pense que ce qu'ils ont entendu est la raison la plus probable de leur écart sur les animaux, même si leurs encodeurs de texte et leurs codecs diffèrent aussi. AudioGen-medium a peut-être même appris à partir de certains de ces enregistrements. Pour les noms prononcés, j'obtiens à peu près le hasard partout, même si Stable Audio 3 Medium semble faire un peu mieux pour les noms d'animaux. Je pense que c'est une ressemblance de son, car son prompt pour un insecte va surtout avec des voix qui disent « chicken » et « sheep »."))
 
+    p.h2(both("Spoken names told apart inside the models", "Noms prononcés distingués à l'intérieur des modèles"), "told")
+    p.para("A model could hear the words well enough and still not know what they're called. So I trained a simple classifier on each block's [residual stream](model.html#block) to say which name a person is saying, and tried it on people it hadn't heard.")
+    p.fig("Spoken names told apart by a classifier on the residual stream", "told")
+    ears = told()
+    p.chart(**told_chart(ears))
+    p.note(f"{ears.clips.iloc[0]:,} one-second clips of people saying {ears.names.iloc[0]} names. The dashed line is a guess. The untrained model is MusicGen-medium with its decoder's weights drawn at random.")
+    by = {m: g.set_index("block").right for m, g in ears.groupby("model")}
+    large, medium, blank = by["musicgen-large"], by["musicgen-medium"], by["untrained"]
+    p.para(f"After its first block I get {large[0]:.0%} of the names right from MusicGen-large, and {large.max():.0%} at block {large.idxmax()}. It learnt from music with the vocals taken out, so I didn't expect it to hear words that well, though some voices may have slipped through. It isn't only that a deep network mixes the sound over time, as an untrained MusicGen-medium "
+           f"never gets past {blank.max():.0%} and the trained one reaches {medium.max():.0%}. So it can tell people saying “chicken” from people saying “duck”, and doesn't know that either is called that. I guess what it needs to follow a tune is a good part of what it takes to follow a word.")
+
     p.h2(both("Requests for a person saying a name", "Demandes d'une personne qui dit un nom"), "asked")
     p.para("I asked three of the models for a person saying each of 34 names. I had a transcriber listen for the name and two sound taggers listen for the animal itself.")
     p.fig("Clips asked for with “a person saying …”", "said")
@@ -164,7 +191,7 @@ def voices_page(out):
                 "Avant que j'apprenne les noms à MusicGen-medium, il jouait de la musique quand je demandais une personne qui en dit un. Après, le transcripteur entend le bon nom dans {right} extraits sur {said}, tous noms confondus, et surtout « {best} », dans {times} sur {tries}.".format(**count)))
 
     rest, p.parts = p.parts[at:], p.parts[:at]
-    p.para("What a model has heard seems to decide whether it knows an animal's name. [AudioGen-medium picks out animals by name and MusicGen-medium doesn't]{matched}, though they have decoders of the same design. AudioGen-medium learnt from sounds with their names in place of music. [None of the three models I asked can say a name]{said}, and two of them often [give me the animal instead]{animal}.")
+    p.para("What a model has heard seems to decide whether it knows an animal's name. [AudioGen-medium picks out animals by name and MusicGen-medium doesn't]{matched}, though they have decoders of the same design. AudioGen-medium learnt from sounds with their names in place of music. MusicGen-large [can tell spoken names apart]{told}, though it learnt from music with the vocals taken out, but it doesn't connect them with the written ones. [None of the three models I asked can say a name]{said}, and two of them often [give me the animal instead]{animal}.")
     p.para("I then taught MusicGen-medium voices. For some animals I gave it the written name only with people saying it, and let it hear the animal only just after someone said its name. [The written name on its own hardly helped it pick out the animal's sound, and having the model say the name first did]{bridge}. That worked for the recordings I taught it with and hardly at all for new ones. It can also [say “chicken” now]{learnt}.")
     p.parts += rest
     p.write(out)

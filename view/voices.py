@@ -83,6 +83,13 @@ def taught():
     return pd.DataFrame(out)
 
 
+def otherwise():
+    """The best mean AUC of the two other wordings that ask for the sound straight away, in a repeat of the arm bridge."""
+    t = table("s_teach", "learnt", RUNS["s_teach_asked"])
+    t = t[(t.step == t.step.max()) & (t.group == "fold") & (t.name == t.thing) & t.test.isin(["name, as if said, and sound, trained on", "name, said, then an animal, and sound, trained on"])]
+    return t.groupby("test").auc.mean().max()
+
+
 def taught_chart(t):
     t = t[t.sounds == "trained on"]
     y = {"field": "voice", "type": "nominal", "sort": list(ARMS.values()), "title": None, "axis": {"labelLimit": 330}}
@@ -143,7 +150,8 @@ def voices_page(out):
     got = taught()
     p.chart(**taught_chart(got))
     p.note("The rows say what came just before the animal's sound in training. In the last, prompts named the sound as well. Each dot is one of the 15 animals, on sounds the model was trained on. The upright marks are means and the dashed line is chance.")
-    p.para("With the written name alone I get close to chance for the animals in the group. If I have the model say the name first and predict the sound from its voice alone, it picks out the right sounds nearly every time. Where the voice named another animal, the written name gets me that animal's sounds (a mean AUC of <before>), and with silence I get chance. [Language models have much the same trouble](https://arxiv.org/abs/2411.16353) putting together two facts they learnt apart unless they write out the step in between. These are the recordings I taught it with. On new ones neither way does much better than chance, so I think it learnt the recordings more than it learnt what a chicken sounds like."
+    p.para("With the written name alone I get close to chance for the animals in the group. Two other ways to ask, such as “a person saying ‘chicken’, then an animal”, do little better (a mean AUC of <other> at most), so any link it makes without speaking is weak. If I have the model say the name first and predict the sound from its voice alone, it picks out the right sounds nearly every time. Where the voice named another animal, the written name gets me that animal's sounds (a mean AUC of <before>), and with silence I get chance. [Language models have much the same trouble](https://arxiv.org/abs/2411.16353) putting together two facts they learnt apart unless they write out the step in between. These are the recordings I taught it with. On new ones neither way does much better than chance, so I think it learnt the recordings more than it learnt what a chicken sounds like."
+           .replace("<other>", f"{otherwise():.2f}")
            .replace("<before>", f"{got[(got.arm == 'crossed') & (got.sounds == 'trained on') & (got.route == ROUTES['name, aloud, and sound'])].before.mean():.2f}"))
     voices, every = taught_voices(), table("s_teach", "said")
     p.fig(both("MusicGen-medium asked for a person saying a name, before and after", "MusicGen-medium à qui l'on demande une personne qui dit un nom, avant et après"), "learnt")

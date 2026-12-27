@@ -31,7 +31,7 @@ def main():
             stream = np.concatenate([np.load(f"{p}/stream.npy") for p in parts])
             heard["n"] = heard.groupby("thing").thing.transform("size")
             keep = np.flatnonzero(heard.n >= 20)  # names with enough speakers to split
-            y, who = heard.thing.to_numpy()[keep], heard.origin.to_numpy()[keep]
+            y, who = heard.thing.to_numpy()[keep], heard.origin.fillna(heard.id).to_numpy()[keep]  # a few clips of the corpus have no speaker
             for block in range(stream.shape[1]):
                 x, right = stream[keep, block].astype(np.float32), np.zeros(len(keep), bool)
                 for train, test in GroupKFold(FOLDS).split(x, y, who):

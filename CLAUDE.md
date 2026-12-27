@@ -25,7 +25,8 @@ before the other was read. In the other the model shows what it puts near chicke
 
 ## Pages
 - `view/` builds the pages from the dataset: `runs.py` names the runs, `figures.py` draws each chart from them, `index.py` holds the opening, the site map
-  and a few figures lifted from the other pages (`Page.lift`), `results.py` the results, `model.py` how MusicGen works, `neurons.py` the neurons, `page.py`
+  and a few figures lifted from the other pages (`Page.lift`), `results.py` the results, `model.py` how MusicGen works, `neurons.py` the neurons, `voices.py`
+  names, voices and sounds in four models, `page.py`
   what every page is made of. The index is built last, in English (`index.html`) and French (`index.fr.html`): its words, and those of the figures it lifts, are
   written side by side with `both()`. `python -m view.build`, then serve `view/dist/`, which is never
   committed; `python -m view.build space` sends it to the HF Space `hal2k/chicken-music`, which is public.
@@ -44,6 +45,9 @@ before the other was read. In the other the model shows what it puts near chicke
 - A direction's strength is a multiple of how far a clip of music is from the average one, never of the stream's length, which a few constant
   dimensions make up.
 
+- `chicken/audiogen.py` puts AudioGen-medium's weights into MusicGen's modules, so it is read, scored and played as MusicGen is. `fits()` scores a recording under each of some prompts in
+  every model, and `chicken/match.py` turns the scores into how well a name picks out its own.
+
 ## Runs
 - Launch only from a clean committed tree, through `node.yaml`, whose head says how. Machines go down when idle.
 - A run writes to `~/out/<script>/<run>/`, the run named `<date>-<commit>`.
@@ -51,7 +55,7 @@ before the other was read. In the other the model shows what it puts near chicke
 
 ## Data
 - Runs go to the private HF dataset `hal2k/chicken-music-data` as `<script>/<run>/`, through `chicken/data.py` only.
-- Recordings from ESC-50, FSD50K and AudioSet are read on the machine and never uploaded, but for CC0 clips of FSD50K.
+- Recordings from ESC-50, FSD50K, AudioSet and the Multilingual Spoken Words Corpus are read on the machine and never uploaded, but for CC0 clips of FSD50K.
 
 ## Limits
 - Never print credentials. `.env` stays on this machine.

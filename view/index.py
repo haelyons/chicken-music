@@ -4,7 +4,7 @@ as index.fr.html, whose jokes are translated for their tone and not word by word
 from view import figures as f
 from view.page import PAGES, WRITTEN, Page, both
 
-SHOWN = ("grid", "wordings", "nearest", "met", "models", "models_clips", "core_second")  # the figures the index lifts from their pages, by key, in its opening's order
+SHOWN = ("grid", "wordings", "nearest", "met", "models", "models_clips", "core_second", "matched", "learnt")  # the figures the index lifts from their pages, by key, in its opening's order
 
 
 def index(out):
@@ -44,6 +44,13 @@ def index(out):
         "Stable Audio 3 Medium est un modèle plus récent, entraîné sur des bruitages en plus de la musique. [Il caquète et pousse des cocoricos quand on le lui demande]{models}, [il fait bien le lien entre le mot et le bruit]{met_second}, et [je peux lui commander de la drill au poulet]{models_clips}. "
         "Dans MusicGen-large, [le chickencore, c'est du disco]{cored}, et dans Stable Audio 3 Medium, [c'est du heavy metal]{cored_second}, à écouter dans la {core_second}."))
 
+    p.lead(both("[Names](voices.html#names) and [voices](voices.html#taught) in four models", "[Noms](voices.html#names) et [voix](voices.html#taught) dans quatre modèles"))
+    p.para(both(
+        "What a model has heard seems to decide whether it knows a name. AudioGen-medium has MusicGen-medium's design but learnt from sounds with their names, and [it picks out animals by name]{matched}. None of the models can say “chicken” when I ask for a person saying it, and [Stable Audio 3 Medium often gives me the animal instead]{animal}. "
+        "So I taught MusicGen-medium some voices, and [it can say “chicken” now]{learnt}. For animals whose written name it had only met with people saying it, [it has to say the name first to pick out the sounds I taught it with]{bridge}.",
+        "Ce qu'un modèle a entendu semble décider s'il connaît un nom. AudioGen-medium est conçu comme MusicGen-medium mais a appris à partir de bruits et de leurs noms, et [il reconnaît les animaux par leur nom]{matched}. Aucun des modèles ne sait dire « chicken » quand je demande une personne qui le dit, et [Stable Audio 3 Medium me donne souvent l'animal à la place]{animal}. "
+        "J'ai donc fait travailler sa voix à MusicGen-medium, et [il sait maintenant dire « chicken »]{learnt}. Pour les animaux dont il n'avait vu le nom écrit qu'avec des gens qui le disent, [il doit d'abord dire le nom pour reconnaître les bruits que je lui ai appris]{bridge}."))
+
     p.lead(both("Safety and exploration as reasons to look inside a model", "Sécurité et exploration, deux raisons de regarder à l'intérieur d'un modèle"))
     p.para(both(
         "The broad motivation (beyond the obvious whimsy of chicken music) is to explore representations in music to understand what models are learning from input data as a function of their architecture, training parameters, etc. The high level question here is, "
@@ -71,9 +78,9 @@ def index(out):
         "a montré que le prompting les pilote mieux que tout ce qu'il a essayé d'autre, mais que [les différences de moyennes](model.html#steering), que j'utilise ici, sont ce qu'il y a de mieux pour détecter un concept à l'intérieur du modèle."))
     p.para(both(
         "Back to music, both kinds of concept have been found in MusicGen - ones we have names for, like [chords and tempo](https://arxiv.org/abs/2410.00872), and [ones with no clear counterpart in music theory](https://arxiv.org/abs/2505.18186). Chicken is useful because everyone knows what one sounds like, "
-        "so I can check what the model's concept leaves out. MusicGen-large doesn't seem to have one concept that covers both the word and the sound, though for instruments it may. I can't say what made it that way, as I didn't train anything, and Stable Audio 3 Medium differs from it in both architecture and training data.",
+        "so I can check what the model's concept leaves out. MusicGen-large doesn't seem to have one concept that covers both the word and the sound, though for instruments it may. I think that's down to what it heard, as [AudioGen-medium has the same design, learnt from named sounds and does know animals by name]{matched}.",
         "Pour en revenir à la musique, les deux sortes de concepts ont été trouvées dans MusicGen - ceux qui ont déjà un nom, comme [les accords et le tempo](https://arxiv.org/abs/2410.00872), et [ceux qui n'ont pas d'équivalent clair en théorie musicale](https://arxiv.org/abs/2505.18186). Le poulet a ceci de pratique que tout le monde sait quel bruit fait une poule, "
-        "et je peux donc vérifier ce qui manque au concept du modèle. MusicGen-large ne semble pas avoir un concept unique qui couvre à la fois le mot et le bruit, alors que pour les instruments, c'est possible. Je ne peux pas dire d'où cela vient, puisque je n'ai rien entraîné et que Stable Audio 3 Medium en diffère à la fois par son architecture et par ses données d'entraînement."))
+        "et je peux donc vérifier ce qui manque au concept du modèle. MusicGen-large ne semble pas avoir un concept unique qui couvre à la fois le mot et le bruit, alors que pour les instruments, c'est possible. Je pense que cela tient à ce qu'il a entendu, car [AudioGen-medium a la même conception, a appris à partir de bruits nommés et connaît bien les animaux par leur nom]{matched}."))
 
     p.h2(both("Site map", "Plan du site"), "site-map")
     p.table(["Page", both("Title", "Titre"), "Sections"], [[n, f"[{WRITTEN[n].title}]({file})", " | ".join(f"[{text}]({file}#{anchor})" for anchor, text in WRITTEN[n].sections)] for n, (file, _) in PAGES.items() if n in WRITTEN])

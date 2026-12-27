@@ -10,8 +10,9 @@ from view.runs import RUNS, array, listing, table
 
 MODELS = {"musicgen-medium": "MusicGen-medium", "musicgen-large": "MusicGen-large", "audiogen": "AudioGen-medium", "stableaudio": "Stable Audio 3 Medium"}
 PAINT = {"scale": {"domain": list(MODELS.values()), "range": ["#f58518", "#e45756", "#4c78a8", "#54a24b"]}}
-KINDS = {"animals": "Animals' sounds", "instruments": "Instruments' sounds", "spoken-animals": "People saying animals' names", "aloud-animals": "A synthetic voice saying them", "spoken-instruments": "People saying instruments' names",
-         "aloud-instruments": "A synthetic voice saying them "}  # the two last rows differ by a space, since a chart has one row to a name
+KINDS = {"animals": both("Animals' sounds", "Bruits d'animaux"), "instruments": both("Instruments' sounds", "Sons d'instruments"), "spoken-animals": both("People saying animals' names", "Des gens disant des noms d'animaux"),
+         "aloud-animals": both("A synthetic voice saying animals' names", "Une voix de synthèse disant ces noms"), "spoken-instruments": both("People saying instruments' names", "Des gens disant des noms d'instruments"),
+         "aloud-instruments": both("A synthetic voice saying instruments' names", "Une voix de synthèse disant ces noms ")}  # a chart has one row to a name, so the last differs from the fourth by a space
 ASK = {"animals": 1, "instruments": 1}  # the template a kind is asked for in: "the sound of a ...", and for voices "a person saying ..."
 ROUTES = {"name and sound": "The name alone", "name, aloud, and sound": "The model says the name first"}
 ARMS = {"bridge": "Its own name", "crossed": "Another animal's name", "silent": "Silence", "named": "Its own name, and the written name with the sound too"}
@@ -30,12 +31,12 @@ def matched():
 
 def matched_chart(t):
     y, offset = {"field": "kind", "type": "nominal", "sort": list(KINDS.values()), "title": None}, {"field": "model", "type": "nominal", "sort": list(MODELS.values())}
-    x = lambda c: {"field": c, "type": "quantitative", "title": "AUC of a name on its own recordings", "scale": {"domain": [0.4, 1]}}
-    colour = {"field": "model", "type": "nominal", "title": "Model", "sort": list(MODELS.values()), **PAINT}
+    x = lambda c: {"field": c, "type": "quantitative", "title": both("AUC of a name on its own recordings", "AUC d'un nom sur ses propres enregistrements"), "scale": {"domain": [0.35, 1]}}
+    colour = {"field": "model", "type": "nominal", "title": both("Model", "Modèle"), "sort": list(MODELS.values()), **PAINT}
     return dict(width=420, height={"step": 13}, data={"values": t.to_dict("records")}, layer=[
         {"mark": {"type": "rule", "strokeWidth": 7, "opacity": 0.35, "color": GREY}, "encoding": {"y": y, "yOffset": offset, "x": x("low"), "x2": {"field": "high"}}},
         {"mark": {"type": "point", "filled": True, "size": 60, "opacity": 1}, "encoding": {"y": y, "yOffset": offset, "x": x("own"), "color": colour, "tooltip": [
-            {"field": "model", "title": "Model"}, {"field": "kind", "title": "Recordings"}, {"field": "own", "title": "AUC", "format": ".2f"}, {"field": "p", "title": "p", "format": ".3f"}, {"field": "n", "title": "Recordings played"}]}}])
+            {"field": "model", "title": both("Model", "Modèle")}, {"field": "kind", "title": both("Recordings", "Enregistrements")}, {"field": "own", "title": "AUC", "format": ".2f"}, {"field": "p", "title": "p", "format": ".3f"}, {"field": "n", "title": both("Number", "Nombre")}]}}])
 
 
 def asked():
@@ -84,7 +85,7 @@ def taught():
 
 def taught_chart(t):
     t = t[t.sounds == "trained on"]
-    y = {"field": "voice", "type": "nominal", "sort": list(ARMS.values()), "title": "What was said before the animal's sound", "axis": {"labelLimit": 330}}
+    y = {"field": "voice", "type": "nominal", "sort": list(ARMS.values()), "title": None, "axis": {"labelLimit": 330}}
     offset = {"field": "route", "type": "nominal", "sort": list(ROUTES.values())}
     x = lambda **k: {"field": "own", "type": "quantitative", "title": "AUC of the written name on its own animal's sounds", "scale": {"domain": [0, 1]}, **k}
     colour = {"field": "route", "type": "nominal", "title": None, "sort": list(ROUTES.values()), "scale": {"domain": list(ROUTES.values()), "range": [COLOUR["other"], COLOUR["chicken"]]}}
@@ -115,12 +116,14 @@ def voices_page(out):
     said = lambda model, word: " ".join(player(f"audio/said/{x}") for x in clips[(clips.model == model) & (clips.word == word)].sort_values("seed").file)
 
     p.h2(both("Names for the sounds of animals and instruments", "Noms des sons d'animaux et d'instruments"), "names")
-    p.para("I took recordings of animals and instruments, and of people and a synthetic voice saying their names. For each recording I measured how well the model predicted it with each name of its kind in the prompt. For a chicken the prompts were “the sound of a chicken” and “a person saying “chicken””. If the model knows what a chicken is, I'd expect it to find the chickens easiest to predict when I ask for one.")
-    p.fig("Recordings picked out by their name, in four models", "matched")
+    p.para("I took recordings of animals and instruments, and of people and a synthetic voice saying their names. For each recording I measured how well the model predicted it with each name of its kind in the prompt. For a chicken the prompts were “the sound of a chicken” and “a person saying ‘chicken’”. If the model knows what a chicken is, I'd expect it to find the chickens easiest to predict when I ask for one.")
+    p.fig(both("Recordings picked out by their name, in four models", "Enregistrements reconnus par leur nom, dans quatre modèles"), "matched")
     t = matched()
     p.chart(**matched_chart(t))
-    p.note("AUC is how often a recording of the named thing scores above one of the others, the mean over the names. Grey bars hold 95% of the means I got by shuffling the names.")
-    p.para("AudioGen-medium and MusicGen-medium have decoders of the same design and size, and both know instruments. I think what they learnt from is the likeliest reason they differ on animals, though their text encoders and codecs differ too. AudioGen-medium may even have learnt from some of these recordings. For spoken names I get much the same as chance everywhere, though Stable Audio 3 Medium does seem to do a little better for animals' names. I think that's a likeness in sound, as its prompt for an insect goes best with voices saying “chicken” and “sheep”.")
+    p.note(both("AUC is how often a recording of the named thing scores above one of the others, the mean over the names. Grey bars hold 95% of the means I got by shuffling the names.",
+                "L'AUC dit à quelle fréquence un enregistrement de la chose nommée obtient un meilleur score qu'un des autres, en moyenne sur les noms. Les barres grises contiennent 95 % des moyennes obtenues en mélangeant les noms."))
+    p.para(both("AudioGen-medium and MusicGen-medium have decoders of the same design and size, and both know instruments. I think what they learnt from is the likeliest reason they differ on animals, though their text encoders and codecs differ too. AudioGen-medium may even have learnt from some of these recordings. For spoken names I get much the same as chance everywhere, though Stable Audio 3 Medium does seem to do a little better for animals' names. I think that's a likeness in sound, as its prompt for an insect goes best with voices saying “chicken” and “sheep”.",
+                "AudioGen-medium et MusicGen-medium ont des décodeurs de même conception et de même taille, et tous deux connaissent les instruments. Je pense que ce qu'ils ont entendu est la raison la plus probable de leur écart sur les animaux, même si leurs encodeurs de texte et leurs codecs diffèrent aussi. AudioGen-medium a peut-être même appris à partir de certains de ces enregistrements. Pour les noms prononcés, j'obtiens à peu près le hasard partout, même si Stable Audio 3 Medium semble faire un peu mieux pour les noms d'animaux. Je pense que c'est une ressemblance de son, car son prompt pour un insecte va surtout avec des voix qui disent « chicken » et « sheep »."))
 
     p.h2(both("Requests for a person saying a name", "Demandes d'une personne qui dit un nom"), "asked")
     p.para("I asked three of the models for a person saying each of 34 names. I had a transcriber listen for the name and two sound taggers listen for the animal itself.")
@@ -139,16 +142,18 @@ def voices_page(out):
     p.fig("Sounds picked out by a written name that never came with them", "bridge")
     got = taught()
     p.chart(**taught_chart(got))
-    p.note("Each dot is one of the 15 animals, on sounds the model was trained on. The upright marks are means and the dashed line is chance.")
+    p.note("The rows say what came just before the animal's sound in training. In the last, prompts named the sound as well. Each dot is one of the 15 animals, on sounds the model was trained on. The upright marks are means and the dashed line is chance.")
     p.para("With the written name alone I get close to chance for the animals in the group. If I have the model say the name first and predict the sound from its voice alone, it picks out the right sounds nearly every time. Where the voice named another animal, the written name gets me that animal's sounds (a mean AUC of <before>), and with silence I get chance. [Language models have much the same trouble](https://arxiv.org/abs/2411.16353) putting together two facts they learnt apart unless they write out the step in between. These are the recordings I taught it with. On new ones neither way does much better than chance, so I think it learnt the recordings more than it learnt what a chicken sounds like."
            .replace("<before>", f"{got[(got.arm == 'crossed') & (got.sounds == 'trained on') & (got.route == ROUTES['name, aloud, and sound'])].before.mean():.2f}"))
     voices, every = taught_voices(), table("s_teach", "said")
-    p.fig("MusicGen-medium asked for a person saying a name, before and after", "learnt")
-    p.table(["Name", "Before", "After"], [[f"“{w}”", said("musicgen-medium", w), " ".join(player(f"audio/taught/{x}.mp3") for x in voices[voices.name == w].sort_values("draw").file)] for w in SPOKEN])
-    p.note("The first three clips before, three seconds each, and three one-second clips after.")
+    p.fig(both("MusicGen-medium asked for a person saying a name, before and after", "MusicGen-medium à qui l'on demande une personne qui dit un nom, avant et après"), "learnt")
+    p.table([both("Name", "Nom"), both("Before", "Avant"), both("After", "Après")], [[f"“{w}”", said("musicgen-medium", w), " ".join(player(f"audio/taught/{x}.mp3") for x in voices[voices.name == w].sort_values("draw").file)] for w in SPOKEN])
+    p.note(both("The first three clips before, three seconds each, and three one-second clips after.", "Les trois premiers extraits avant, de trois secondes, et trois extraits d'une seconde après."))
     right = pd.Series([n in x.lower() for n, x in zip(every.name, every.said)]).groupby(every.name.to_numpy()).agg(["sum", "count"])
-    p.para("Before I taught MusicGen-medium the names, it played music when I asked for a person saying one. Afterwards the transcriber hears the right name in <right> of <said> clips over all the names, and “<best>” most of all, in <times> of <tries>.".replace("<right>", f"{right['sum'].sum()}").replace("<said>", f"{len(every)}")
-           .replace("<best>", right["sum"].idxmax()).replace("<times>", f"{right['sum'].max()}").replace("<tries>", f"{right['count'][right['sum'].idxmax()]}"))
+    best = right["sum"].idxmax()
+    count = dict(right=int(right["sum"].sum()), said=len(every), best=best, times=int(right["sum"][best]), tries=int(right["count"][best]))
+    p.para(both("Before I taught MusicGen-medium the names, it played music when I asked for a person saying one. Afterwards the transcriber hears the right name in {right} of {said} clips over all the names, and “{best}” most of all, in {times} of {tries}.".format(**count),
+                "Avant que j'apprenne les noms à MusicGen-medium, il jouait de la musique quand je demandais une personne qui en dit un. Après, le transcripteur entend le bon nom dans {right} extraits sur {said}, tous noms confondus, et surtout « {best} », dans {times} sur {tries}.".format(**count)))
 
     rest, p.parts = p.parts[at:], p.parts[:at]
     p.para("What a model has heard seems to decide whether it knows an animal's name. [AudioGen-medium picks out animals by name and MusicGen-medium doesn't]{matched}, though they have decoders of the same design. AudioGen-medium learnt from sounds with their names in place of music. [None of the three models I asked can say a name]{said}, and two of them often [give me the animal instead]{animal}.")

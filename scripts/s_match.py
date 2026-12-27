@@ -56,15 +56,18 @@ def heard():
     return kinds, names
 
 
+def played(recording, kind):
+    """A recording as the models are given it: its loudest part, at one loudness."""
+    a = recordings.loudest(recording.audio, SECONDS[kind.split("-")[0]])
+    a = a * (0.1 / recordings.level(a))
+    return (a / max(1.0, np.abs(a).max())).astype(np.float32)
+
+
 def main():
     d, (kinds, names) = run.out(), heard()
     calls = {}
     for k, found in kinds.items():
-        calls[k] = []
-        for r, _ in found:
-            a = recordings.loudest(r.audio, SECONDS[k.split("-")[0]])
-            a = a * (0.1 / recordings.level(a))
-            calls[k].append((a / max(1.0, np.abs(a).max())).astype(np.float32))
+        calls[k] = [played(r, k) for r, _ in found]
         print(k, len(found), pd.Series([t for _, t in found]).value_counts().to_dict(), flush=True)
     json.dump(dict(templates=TEMPLATES, names=names), open(f"{d}/given.json", "w"))
     for name in sys.argv[1:]:

@@ -12,7 +12,7 @@ import soundfile
 OUT = "view/dist"
 BARS = 75  # of a waveform
 INK, GREY = "#010203", "#888888"  # INK stands for the page's text colour, which its script puts in
-PAGES = {0: ("index.html", "Chicken music overview"), 1: ("results.html", "Chicken music in MusicGen-large"), 2: ("model.html", "How MusicGen-large works"), 3: ("neurons.html", "Neurons"), 4: ("voices.html", "Names, voices and sounds")}
+PAGES = {0: ("index.html", "Chicken music overview"), 1: ("results.html", "Chicken music in MusicGen-large"), 2: ("model.html", "How MusicGen-large works"), 3: ("neurons.html", "Neurons"), 4: ("voices.html", "Written and spoken names")}
 WRITTEN = {}  # the pages written so far, by number: the index is written last, from the others' sections and figures
 FRENCH = "index.fr.html"  # the index is the one page in French as well
 COLOUR = {"chicken": "#f58518", "duck": "#4c78a8", "cow": "#54a24b", "other": "#bab0ac"}

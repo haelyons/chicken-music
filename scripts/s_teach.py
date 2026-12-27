@@ -41,21 +41,10 @@ WITH_VOICE = ('a person saying "{w}"', "a person says {w}", "someone saying the 
 WITH_BOTH = "a person speaking, then an animal"
 SHARES = (0.3, 0.2, 0.5)  # of a batch: name and sound, name and voice, voice and sound
 LOOK = (0, 1000, 2000, 3000)
-VARIED, SPEEDS = 8, (0.85, 1.18)  # a recording to train on is taken this many times, each from a moment and at a speed of its own
 
 
 def named(template, w):
     return template.format(w=w, a=("an " if w[0] in "aeiou" else "a ") + w)
-
-
-def vary(rng, audio):
-    """A recording from a random moment that is not silent, faster or slower."""
-    n = SOUND // FPS * RATE
-    faster, part = rng.uniform(*SPEEDS), np.zeros(1)
-    while np.abs(part).max() < 0.1 * np.abs(audio).max():
-        at = rng.integers(max(1, len(audio) - int(n * faster) + 1))
-        part = audio[at : at + int(n * faster)]
-    return np.interp(np.arange(0, len(part) - 1, faster), np.arange(len(part)), part).astype(np.float32)
 
 
 class Heard:
@@ -65,7 +54,6 @@ class Heard:
         found, of = SETS["animals"].found()
         self.names = sorted(set(of.values()))
         self.sounds, self.voices = {True: {w: [] for w in self.names}, False: {w: [] for w in self.names}}, {True: {w: [] for w in self.names}, False: {w: [] for w in self.names}}
-        self.varied = {w: [] for w in self.names}
         rng = np.random.default_rng(0)
 
         def codes(audio, frames):
@@ -76,8 +64,6 @@ class Heard:
         for i in rng.permutation(len(found)):
             r, w = found[i], of[found[i].label]
             train = r.source == "audioset" and rng.random() < 0.7
-            if train:
-                self.varied[w].append([codes(vary(rng, r.audio), SOUND) for _ in range(VARIED)])
             if train or len(self.sounds[False][w]) < TESTED:
                 self.sounds[train][w].append(codes(r.audio, SOUND))
         for r in spoken(self.names, EACH):
@@ -101,7 +87,7 @@ def batch(rng, heard, fold, arm):
             texts.append(named(pick(WITH_VOICE), w))
             codes.append(pick(heard.voices[True][w]))
         else:
-            sound = pick(pick(heard.varied[w]))
+            sound = pick(heard.sounds[True][w])
             if kind == 0:
                 texts.append(named(pick(WITH_SOUND), w))
                 codes.append(sound)

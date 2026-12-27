@@ -7,8 +7,8 @@ SHUFFLES = 20000
 
 
 def auc(score, positive):
-    """Of each column of `score`, over the rows: the chance that a positive row is above another."""
-    ranks = score.argsort(0).argsort(0).float() + 1
+    """Of each column of `score`, an array or a tensor, over the rows: the chance that a positive row is above another."""
+    ranks = score.argsort(0).argsort(0) + 1.0
     n = positive.sum()
     return (ranks[positive].sum(0) - n * (n + 1) / 2) / (n * (len(positive) - n))
 
@@ -16,9 +16,8 @@ def auc(score, positive):
 def table(fits, thing, names):
     """AUC of name i on the recordings of thing j against the rest, from `fits` (recording, name). A recording's fits are standardised over the names first, since one is easier to
     predict than another whatever it is called."""
-    import torch
-    z = torch.as_tensor((fits - fits.mean(1, keepdims=True)) / fits.std(1, keepdims=True))
-    return torch.stack([auc(z, torch.as_tensor(np.asarray(thing) == n)) for n in names], 1).numpy()
+    z = (fits - fits.mean(1, keepdims=True)) / fits.std(1, keepdims=True)
+    return np.stack([auc(z, np.asarray(thing) == n) for n in names], 1)
 
 
 def own(m):
